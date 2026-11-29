@@ -11,10 +11,9 @@
 # (libalsautils.so), whose own rate table is the ceiling the DAC actually sees,
 # whatever the ROM calls it and wherever it lives.
 #
-# A read-only diagnostic snapshot is written to /data/local/tmp afterwards.
-# /data/adb is root-only and on a hardened ROM the adb shell cannot even stat
-# the vendor libraries, so that file is the only way to see what happened
-# without root on the PC side -- and `adb pull` can read it.
+# A private diagnostic snapshot is written under the HiFi state afterwards.
+# /data/adb stays root-only; use an explicit root read (e.g. adb exec-out
+# su -c cat) to export the report. Plain adb pull cannot read it.
 #
 # ---------------------------------------------------------------------------
 # BOUNDED-BY-CONSTRUCTION (the "stuck on the first screen" hardening):
@@ -36,6 +35,7 @@ MODDIR="${0%/*}"
 [ -x "$MODDIR/bin/hifi" ] || chmod 0755 "$MODDIR/bin/hifi" 2>/dev/null
 
 STATE="${HIFI_STATE:-/data/adb/hifi_src_bypass}"
+[ ! -L "$STATE" ] || exit 0
 LOG="$STATE/last.log"
 
 # shell used to exec the controller: /system/bin/sh on the device; fall back
@@ -113,7 +113,7 @@ fi
 # a stuck boot logo.  Same bound, and no unprotected fallback.
 run_bounded 15 env HIFI_REPORT_WHY=post-fs-data \
   "$SHELL_BIN" "$MODDIR/bin/hifi" report \
-  /data/local/tmp/hifi_src_bypass_report_boot.txt >/dev/null 2>&1
+  boot >/dev/null 2>&1
 
 # Deliberately unconditional: whatever happened above, release the boot.  A
 # non-zero exit from post-fs-data is treated by the module managers as a failed

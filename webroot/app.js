@@ -54,10 +54,10 @@
      output's rate list, so the module rewrites the mixer mixPort to hold this
      rate ALONE -- that is why these are the only choices offered. */
   var MIXERS = [
-    [44100, '44.1 kHz', '44.1k 曲库免 SRC（推荐）'],
-    [48000, '48 kHz', '原厂默认'],
-    [192000, '192 kHz', '高倍升采样'],
-    [384000, '384 kHz', '拉满 · 高端机型']
+    [44100, '44.1 kHz', 'Avoid SRC with 44.1 kHz music (recommended)'],
+    [48000, '48 kHz', 'Factory default'],
+    [192000, '192 kHz', 'High-rate upsampling'],
+    [384000, '384 kHz', 'Maximum · high-end devices']
   ];
 
   /* The vendor HiFi port ("hifi_playback") is the one USB audio ACTUALLY plays
@@ -67,52 +67,52 @@
      played back with no resampling; everything else is resampled UP (lossless band-limited
      interpolation), never DOWN (which would discard the ultrasonic band). */
   var HIFIS = [
-    ['auto', 'auto', '原厂动态：跟随小尾巴最大率（全部上采样）'],
-    [44100, '44.1 kHz', '44.1k 曲库'],
-    [48000, '48 kHz', '48k 曲库'],
-    [96000, '96 kHz', '96k 母带'],
+    ['auto', 'auto', 'Factory behavior: follows DAC maximum'],
+    [44100, '44.1 kHz', '44.1 kHz music'],
+    [48000, '48 kHz', '48 kHz audio'],
+    [96000, '96 kHz', '96 kHz masters'],
     [176400, '176.4 kHz', '176.4k'],
-    [192000, '192 kHz', '超清母带 / 臻品音质（推荐）'],
+    [192000, '192 kHz', 'Studio master / hi-res audio'],
     [352800, '352.8 kHz', '352.8k'],
-    [384000, '384 kHz', '384k 母带 · 高端机型']
+    [384000, '384 kHz', '384 kHz masters · high-end devices']
   ];
 
   var PRESETS = {
     /* 自动识别：不预设任何参数，交给设备端读小尾巴上报的能力后自己决定 */
-    'auto': { auto: true, label: '自动识别' },
-    '384k': { mixer: 48000, max: 384000, bits: 32, label: '384 kHz 满血' },
-    '192k': { mixer: 48000, max: 192000, bits: 24, label: '192 kHz 超清母带' },
-    '96k':  { mixer: 48000, max: 96000,  bits: 24, label: '96 kHz 高清臻音' },
-    '44k':  { mixer: 44100, max: 384000, bits: 32, label: '44.1 kHz 全局对齐' },
-    '192mix': { mixer: 192000, max: 384000, bits: 32, label: '192 kHz 全局混音' },
-    '384mix': { mixer: 384000, max: 384000, bits: 32, label: '384 kHz 全局混音' }
+    'auto': { auto: true, label: 'Auto Detect' },
+    '384k': { mixer: 48000, max: 384000, bits: 32, label: '384 kHz Maximum' },
+    '192k': { mixer: 48000, max: 192000, bits: 24, label: '192 kHz Studio Master' },
+    '96k':  { mixer: 48000, max: 96000,  bits: 24, label: '96 kHz Hi-Res' },
+    '44k':  { mixer: 44100, max: 384000, bits: 32, label: '44.1 kHz Music Match' },
+    '192mix': { mixer: 192000, max: 384000, bits: 32, label: '192 kHz Global Mixer' },
+    '384mix': { mixer: 384000, max: 384000, bits: 32, label: '384 kHz Global Mixer' }
   };
 
   /* bit-depth ceiling.  16-bit is always kept as the baseline, so these are
      ceilings, not exclusive choices: 24 => 16+24, 32 => 16+24+32. */
   var BITS = [
-    [16, '16-bit', '只保留 16bit'],
+    [16, '16-bit', '16-bit only'],
     [24, '24-bit', '16 + 24bit'],
-    [32, '32-bit', '16 + 24 + 32bit，最宽松（默认）']
+    [32, '32-bit', '16 + 24 + 32-bit (default)']
   ];
 
   /* 扬声器/听筒端口采样率档位。auto = 原厂不动；数字 = 钉死为该值。
      独立于全局混音率：混音器归 MIXERS 管，扬声器归这里管。 */
   var SPK_RATES = [
-    ['auto', 'auto', '原厂行为（推荐）'],
-    [44100, '44.1 kHz', '44.1k 曲库免 SRC'],
-    [48000, '48 kHz', '48k 曲库免 SRC'],
-    [96000, '96 kHz', '96k 母带'],
-    [192000, '192 kHz', '192k 母带'],
-    [384000, '384 kHz', '拉满 · 高端机型']
+    ['auto', 'auto', 'Factory behavior (recommended)'],
+    [44100, '44.1 kHz', '44.1 kHz music, no SRC if matched'],
+    [48000, '48 kHz', '48 kHz audio, no SRC if matched'],
+    [96000, '96 kHz', '96 kHz masters'],
+    [192000, '192 kHz', '192 kHz masters'],
+    [384000, '384 kHz', 'Maximum · high-end devices']
   ];
   var SPK_DSP = [
-    [16, '16（关）', '不注入 enforce 属性（原厂 ADSP 位宽）'],
-    [24, '24-bit', '强制 ADSP 24bit（apply 注入 / restore 清除）'],
-    [32, '32-bit', '强制 ADSP 32bit（apply 注入 / restore 清除）']
+    [16, '16 (Off)', 'No enforced property (factory ADSP bit depth)'],
+    [24, '24-bit', 'Force ADSP 24-bit (injected on apply, cleared on restore)'],
+    [32, '32-bit', 'Force ADSP 32-bit (injected on apply, cleared on restore)']
   ];
   var SPK_BITS = [
-    [16, '16-bit', '保持原厂（默认）'],
+    [16, '16-bit', 'Factory default'],
     [24, '24-bit', '16 + 24bit'],
     [32, '32-bit', '16 + 24 + 32bit']
   ];
@@ -122,7 +122,7 @@
      tiers that RAISE SPEAKER DRIVE POWER -- every click runs a two-step
      confirm on the device side as well (bin/hifi prints the warning). */
   var PA_GAINS = [
-    [0, '出厂 0（推荐）'],
+    [0, 'Factory 0 (recommended)'],
     [1, '+1dB'], [2, '+2dB'], [3, '+3dB'],
     [4, '+4dB'], [5, '+5dB'], [6, '+6dB']
   ];
@@ -137,7 +137,7 @@
     bridge: null,          /* which window object answered                   */
     form: null,            /* which call signature that object speaks        */
     last: null,            /* last raw result, for the self test             */
-    bg: { slots: [], active: 0, opacity: 1 }
+    bg: { slots: [], active: -1, opacity: 1 }
   };
 
   /* ------------------------------------------------- background image system
@@ -154,12 +154,12 @@
    * (1) retry as PNG, then (2) downscale once, and the user is told about
    * any scaling. */
   var BG_BUILTIN = [
-    { key: 'bg1', name: '誓死效忠水月吉米' },
-    { key: 'bg2', name: '誓死效忠水月雨' },
-    { key: 'bg3', name: '誓死效忠天使吉米' }
+    { key: 'bg1', name: 'Preset 1' },
+    { key: 'bg2', name: 'Preset 2' },
+    { key: 'bg3', name: 'Preset 3' }
   ];
   var BG_CUSTOM = ['uc1', 'uc2', 'uc3'];
-  var BG_META_KEY = 'hifi.bg.meta';
+  var BG_META_KEY = 'hifi.bg.meta.en';
   var BG_BUDGET = 2.5 * 1024 * 1024;   /* max dataURL chars per custom slot */
   var BG_JPEG_QUALITY = 0.92;
 
@@ -236,7 +236,7 @@
     var meta = bgLoadMeta();
     if (meta) {
       state.bg.active = Number(meta.active) | 0;
-      if (state.bg.active < -1 || state.bg.active >= state.bg.slots.length) state.bg.active = 0;
+      if (state.bg.active < -1 || state.bg.active >= state.bg.slots.length) state.bg.active = -1;
       /* opacity is the PANEL percent 0..100 (default 50).  Older drafts of
          this feature stored a background opacity 0..1 -- map 0/1 to 100 so
          those users do not end up with an invisible panel. */
@@ -249,7 +249,7 @@
         if (typeof names[s.key] === 'string' && names[s.key]) s.name = names[s.key];
       });
     } else {
-      state.bg.active = 0;
+      state.bg.active = -1;
       state.bg.opacity = 50;
     }
     bgApply();
@@ -264,22 +264,22 @@
     state.bg.slots.forEach(function (s, i) {
       var el = document.createElement('button');
       var has = s.custom ? !!bgLoadCustom(s.key) : true;
-      var label = s.custom ? (has ? (s.name || ('自定义 ' + (i - 2))) : '空槽 ' + (i - 2)) : s.name;
+      var label = s.custom ? (has ? (s.name || ('Custom ' + (i - 2))) : 'Empty slot ' + (i - 2)) : s.name;
       el.className = 'pill' + (state.bg.active === i ? ' sel' : '');
       el.textContent = label;
       var em = document.createElement('em');
       em.textContent = s.custom
-        ? (has ? ('自定义 · ' + Math.round(bgLoadCustom(s.key).length / 1024) + 'KB') : '点编辑上传')
-        : '内置预设';
+        ? (has ? ('Custom · ' + Math.round(bgLoadCustom(s.key).length / 1024) + 'KB') : 'Edit to upload')
+        : 'Built-in preset';
       el.appendChild(em);
       el.dataset.slot = String(i);
       host.appendChild(el);
     });
     var ed = document.createElement('button');
     ed.className = 'pill';
-    ed.textContent = '编辑';
+    ed.textContent = 'Edit';
     var edm = document.createElement('em');
-    edm.textContent = '命名 / 上传 / 裁切';
+    edm.textContent = 'Rename / upload / crop';
     ed.appendChild(edm);
     ed.dataset.slot = 'edit';
     host.appendChild(ed);
@@ -287,14 +287,14 @@
     var line = $('bgState');
     if (line) {
       if (!cur) {
-        line.textContent = '背景已关闭；点任意预设重新开启。';
+        line.textContent = 'Background disabled. Tap any preset to enable.';
       } else if (!cur.custom) {
-        line.textContent = '当前：「' + cur.name + '」（内置）；点「编辑」可重命名。';
+        line.textContent = 'Current: "' + cur.name + '" (built-in). Tap Edit to rename.';
       } else {
         var has = bgLoadCustom(cur.key);
         line.textContent = has
-          ? '当前：「' + (cur.name || cur.key) + '」（自定义 · ' + Math.round(has.length / 1024) + 'KB）'
-          : '当前：空槽 ' + cur.key + '；选一张图保存即可使用。';
+          ? 'Current: "' + (cur.name || cur.key) + '" (custom · ' + Math.round(has.length / 1024) + 'KB)'
+          : 'Current: empty slot ' + cur.key + '. Choose an image to use this slot.';
       }
     }
     /* keep the editor name input in sync with the selected slot */
@@ -305,7 +305,7 @@
     var os = $('bgOpacity');
     if (os) os.value = String(state.bg.opacity);
     if (st === null && line) {
-      line.textContent += '（当前环境无 localStorage，背景设置不会被记住）';
+      line.textContent += ' (localStorage unavailable; settings cannot be saved)';
     }
   }
 
@@ -324,11 +324,11 @@
 
   /* ------------------------------------------------ crop editor (canvas 2D) */
   var BG_RATIOS = [
-    ['9:19.5', '9:19.5（全面屏 · 推荐）', 9 / 19.5],
-    ['9:16', '9:16（传统）', 9 / 16],
+    ['9:19.5', '9:19.5 (full screen, recommended)', 9 / 19.5],
+    ['9:16', '9:16 (standard)', 9 / 16],
     ['3:4', '3:4', 3 / 4],
     ['1:1', '1:1', 1],
-    ['fit', '自适应本机', 0]                  /* 0 = measured from viewport */
+    ['fit', 'Fit device screen', 0]                  /* 0 = measured from viewport */
   ];
   var BG_MAX_ZOOM = 5;
   var bgEdit = {
@@ -393,9 +393,9 @@
         bgEdit.dy = bgEdit.fy + (bgEdit.fh - img.height * bgEdit.k) / 2;
         bgCanvasDraw();
         $('bgEditor').hidden = false;
-        bgMsg('已载入 ' + img.width + '×' + img.height + '；框内即保存后的背景，拖动 / 双指调整，点「保存此区域」。');
+        bgMsg('Loaded ' + img.width + '×' + img.height + '. Drag or pinch to position, then tap Save Cropped Area.');
       };
-      img.onerror = function () { bgMsg('图片读取失败，请换一张试试。'); };
+      img.onerror = function () { bgMsg('Image could not be loaded. Try another.'); };
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
@@ -492,9 +492,9 @@
   }
 
   function bgSave() {
-    if (!bgEdit.img) { bgMsg('先点「选图」再保存。'); return; }
+    if (!bgEdit.img) { bgMsg('Choose an image before saving.'); return; }
     var slotIdx = bgPickTarget();
-    if (slotIdx < 0) { bgMsg('没有可用槽位。'); return; }
+    if (slotIdx < 0) { bgMsg('No slot available.'); return; }
     var slot = state.bg.slots[slotIdx];
     var data = bgExport();
     var over = data.length - BG_BUDGET;
@@ -510,34 +510,34 @@
         var h = Math.max(1, Math.round(bgEdit.fh * d2 * k));
         data = bgExportScaled(w, h);
         if (data.length > BG_BUDGET) {
-          bgMsg('保存被拒：这张图导出后约 ' + bgKb(data.length) + 'KB，超过单张 2.5MB 预算 ' +
-                bgKb(data.length - BG_BUDGET) + 'KB，即使缩到 ' + w + '×' + h +
-                ' 也放不下。请裁小一点再保存。');
+          bgMsg('Cannot save: exported image is approximately ' + bgKb(data.length) + 'KB, exceeding the 2.5 MB slot limit by ' +
+                bgKb(data.length - BG_BUDGET) + 'KB, even after resizing to ' + w + '×' + h +
+                '. Crop a smaller area and save again.');
           return;
         }
-        bgMsg('已缩放到 ' + w + '×' + h + ' 以适配存储（缩小 ' +
-              Math.round((1 - k) * 100) + '%）——重选图裁更小可避免缩放。');
+        bgMsg('Resized to ' + w + '×' + h + ' to fit storage (reduced by ' +
+              Math.round((1 - k) * 100) + '%). Choose a smaller crop to avoid resizing.');
       }
     }
     var st = bgStore();
-    if (!st) { bgMsg('当前环境不支持 localStorage，无法保存自定义图。'); return; }
+    if (!st) { bgMsg('localStorage unavailable; cannot save custom images.'); return; }
     var total = 0;
     BG_CUSTOM.forEach(function (k2) { total += (bgLoadCustom(k2) || '').length; });
     if ((bgLoadCustom(slot.key) || '').length > 0) {
-      if (!window.confirm('槽位「' + (slot.name || slot.key) + '」已有图片（3 个自定义槽共 ' +
-          bgKb(total) + 'KB，单张上限 2.5MB）。覆盖它？')) return;
+      if (!window.confirm('Slot "' + (slot.name || slot.key) + '" already has an image (three custom slots total ' +
+          bgKb(total) + 'KB, max 2.5 MB each). Overwrite?')) return;
     }
     try {
       st.setItem('hifi.bg.' + slot.key, data);
     } catch (e) {
-      bgMsg('保存被拒：浏览器存储写入失败（quota）。这张图约 ' + bgKb(data.length) +
-            'KB，请裁小一点或清掉其他自定义槽再试。');
+      bgMsg('Save failed: storage quota exceeded. This image is about ' + bgKb(data.length) +
+            'KB. Crop it smaller or clear another slot.');
       return;
     }
-    if (!slot.name) slot.name = '自定义图 ' + (slotIdx - 2);
+    if (!slot.name) slot.name = 'Custom image ' + (slotIdx - 2);
     bgSaveMeta();
     bgRender();
-    bgMsg('已保存到「' + slot.name + '」（' + bgKb(data.length) + 'KB）。');
+    bgMsg('Saved to "' + slot.name + '" (' + bgKb(data.length) + 'KB).');
   }
 
   function bgPickTarget() {
@@ -551,7 +551,7 @@
 
   function bgClear() {
     var cur = state.bg.active >= 0 ? state.bg.slots[state.bg.active] : null;
-    if (!cur || !cur.custom) { bgMsg('先在预设里选中一个自定义槽（空槽 1..3）再清空。'); return; }
+    if (!cur || !cur.custom) { bgMsg('Select a custom slot (1–3) before clearing it.'); return; }
     var st = bgStore();
     if (st) {
       try { st.removeItem('hifi.bg.' + cur.key); } catch (e) { /* ignore */ }
@@ -559,19 +559,19 @@
     cur.name = '';
     bgSaveMeta();
     bgRender();
-    bgMsg('已清空槽 ' + cur.key + '。');
+    bgMsg('Cleared slot ' + cur.key + ' .');
   }
 
   function bgRename() {
-    if (state.bg.active < 0) { bgMsg('先选中一个槽再重命名。'); return; }
+    if (state.bg.active < 0) { bgMsg('Select a slot before renaming.'); return; }
     var slot = state.bg.slots[state.bg.active];
     var inp = $('bgName');
     var name = String(inp.value || '').trim();
-    if (!name) { bgMsg('名字不能为空。'); return; }
+    if (!name) { bgMsg('Name cannot be empty.'); return; }
     slot.name = name;
     bgSaveMeta();
     bgRender();
-    bgMsg('已把当前槽重命名为「' + name + '」。');
+    bgMsg('Renamed current slot to "' + name + '".');
   }
 
   function bgKb(n) { return Math.round(n / 1024); }
@@ -748,7 +748,11 @@
           stderr: err == null ? '' : String(err)
         });
       };
-      function done(errno, out, err) { window[cbName](errno, out, err); }
+      function done(errno, out, err) {
+        finish({ errno: Number(errno) || 0, stdout: out == null ? '' : String(out),
+                 stderr: err == null ? '' : String(err) });
+      }
+      timer = setTimeout(function () { finish(null); }, grace);
 
       var r;
       try {
@@ -772,7 +776,6 @@
       if (typeof r === 'string') { done(0, r, ''); return; }
       if (r && typeof r === 'object' && 'errno' in r) { done(r.errno, r.stdout, r.stderr); return; }
 
-      timer = setTimeout(function () { finish(null); }, grace);
     });
   }
 
@@ -899,14 +902,14 @@
     if (!el) return;
     var text = el.dataset.raw || el.textContent || '';
     if (!text || text === '—') {
-      toast('暂无可复制的日志内容');
+      toast('No log content to copy');
       return;
     }
     function ok() {
-      toast('已复制到剪贴板 (' + text.length + ' 字符)');
+      toast('Copied to clipboard (' + text.length + ' characters)');
       if (btnEl) {
         var orig = btnEl.textContent;
-        btnEl.textContent = '已复制 ✓';
+        btnEl.textContent = 'Copied ✓';
         setTimeout(function () { btnEl.textContent = orig; }, 1400);
       }
     }
@@ -929,7 +932,7 @@
       document.body.removeChild(ta);
       onOk();
     } catch (e) {
-      toast('复制失败，请长按日志区域手动选择复制');
+      toast('Copy failed. Long-press the log to select and copy manually.');
     }
   }
 
@@ -938,7 +941,7 @@
     if (!el) return;
     var secs = el.querySelectorAll('.log-sec');
     if (!secs.length) {
-      toast('请先运行校验生成分段报告');
+      toast('Run verification first to generate a report');
       return;
     }
     var anyOpen = false;
@@ -948,7 +951,7 @@
     for (var j = 0; j < secs.length; j++) {
       secs[j].classList.toggle('collapsed', anyOpen);
     }
-    if (btnEl) btnEl.textContent = anyOpen ? '展开全部' : '分段折叠';
+    if (btnEl) btnEl.textContent = anyOpen ? 'Expand All' : 'Collapse Sections';
   }
 
   function currentPreset() {
@@ -969,8 +972,8 @@
       b.className = 'pill' + (Number(state.max) === r[0] ? ' sel' : '');
       b.dataset.v = r[0];
       b.textContent = r[1];
-      if (r[0] === 96000) b.title = '高清臻音 · 96 kHz / 24-bit';
-      if (r[0] === 384000) b.title = 'CX31993 / 支持 384k 的小尾巴';
+      if (r[0] === 96000) b.title = 'Hi-Res · 96 kHz / 24-bit';
+      if (r[0] === 384000) b.title = 'CX31993 / DAC supporting 384 kHz';
       host.appendChild(b);
     });
     var mh = $('pillMixer');
@@ -1082,7 +1085,7 @@
     var ro = $('paMeterReadout');
     if (ro) {
       if (state.paConfirm !== null) {
-        ro.textContent = '待确认 → ' + (state.paConfirm === 0 ? '0 dB' : '+' + state.paConfirm + ' dB');
+        ro.textContent = 'Confirm → ' + (state.paConfirm === 0 ? '0 dB' : '+' + state.paConfirm + ' dB');
         ro.className = 'pa-readout mono tabular warn';
       } else if (cur === 0) {
         ro.textContent = '0 dB · SAFE';
@@ -1099,8 +1102,8 @@
     if (abLbl) {
       var target = state.paLastNonZero || 1;
       abLbl.textContent = cur === 0
-        ? ('A/B 对比：切至 +' + target + 'dB')
-        : ('A/B 对比：切回 0dB 原厂 (当前 +' + cur + 'dB)');
+        ? ('A/B: Switch to +' + target + 'dB')
+        : ('A/B: Return to factory 0 dB (current +' + cur + 'dB)');
     }
   }
 
@@ -1123,15 +1126,15 @@
     var st = $('paState');
     if (st) {
       if (state.paGain === null || state.paGain === undefined) {
-        st.textContent = '当前：未配置（出厂 0 · 原厂功率）';
+        st.textContent = 'Current: not configured (factory 0)';
       } else if (Number(state.paGain) === 0) {
-        st.textContent = '当前：出厂 0（原厂功率，最安全）';
+        st.textContent = 'Current: factory 0 (safest)';
       } else {
-        st.textContent = '当前：+' + Number(state.paGain) +
-          'dB（高于原厂功率，注意破音立即回出厂 0）';
+        st.textContent = 'Current: +' + Number(state.paGain) +
+          'dB (above factory power; reset to 0 if distorted)';
       }
       if (state.paBoost !== null && state.paBoost !== undefined && Number(state.paBoost) !== 2) {
-        st.textContent += '；boost ' + Number(state.paBoost) + '（非出厂满档 2，省电但削峰更早）';
+        st.textContent += '; boost ' + Number(state.paBoost) + ' (below factory 2; earlier clipping)';
       }
     }
     syncPaVisuals();
@@ -1142,18 +1145,18 @@
     var el = $('diagBox');
     if (!el) return;
     var L = [];
-    L.push('root 桥接   : ' + (state.bridge || '— 未找到'));
-    L.push('调用形式    : ' + (state.form || '—') + '   [name3-json = exec(cmd, optsJson, cbName)]');
-    L.push('模块目录    : ' + (state.mod || '— 未解析'));
-    L.push('当前档位    : 混音 ' + fmtHz(state.mixer) + ' / 上限 ' + fmtHz(state.max) +
-           ' / 位深 ' + state.bits + 'bit');
+    L.push('Root bridge   : ' + (state.bridge || '— Not found'));
+    L.push('Invocation mode    : ' + (state.form || '—') + '   [name3-json = exec(cmd, optsJson, cbName)]');
+    L.push('Module folder    : ' + (state.mod || '— Unresolved'));
+    L.push('Current settings: mixer ' + fmtHz(state.mixer) + ' / ceiling ' + fmtHz(state.max) +
+           ' / bit depth ' + state.bits + 'bit');
     if (state.last) {
-      L.push('最后命令    : ' + state.last.cmd);
+      L.push('Last command    : ' + state.last.cmd);
       L.push('  errno     : ' + state.last.errno);
-      L.push('  stdout    : ' + (clip(state.last.stdout, 700) || '（空）'));
-      L.push('  stderr    : ' + (clip(state.last.stderr, 700) || '（空）'));
+      L.push('  stdout    : ' + (clip(state.last.stdout, 700) || '(empty)'));
+      L.push('  stderr    : ' + (clip(state.last.stderr, 700) || '(empty)'));
     } else {
-      L.push('最后命令    : — 还没有任何一条命令跑通');
+      L.push('Last command    : — No successful command yet');
     }
     renderTerminal(el, L.join('\n'), false);
   }
@@ -1174,41 +1177,41 @@
     state.enabled = s.enabled === 0 ? 0 : 1;
 
     var verTxt = 'v' + (s.version || '?');
-    $('badgeVersion').textContent = verTxt;
+    $('badgeVersion').textContent = verTxt + ' · Studio 2.0 RC';
     var footVer = $('footVersion');
     if (footVer) footVer.textContent = verTxt;
     var badge = $('badgeApplied');
     var led = $('heroLed');
     if (s.enabled === 0) {
-      badge.textContent = '已还原原厂';
+      badge.textContent = 'Pengaturan pabrik';
       badge.className = 'badge off';
       if (led) led.className = 'led-dot off';
     } else if (s.applied) {
-      badge.textContent = '补丁生效中';
+      badge.textContent = 'Patch aktif';
       badge.className = 'badge on';
       if (led) led.className = 'led-dot on';
     } else {
-      badge.textContent = '未生效';
+      badge.textContent = 'Belum aktif';
       badge.className = 'badge off';
       if (led) led.className = 'led-dot off';
     }
 
-    $('stApplied').textContent = s.applied ? '已挂载' : '未挂载';
+    $('stApplied').textContent = s.applied ? 'Terpasang' : 'Belum terpasang';
     $('stMixer').textContent = fmtHz(s.mixer_rate);
     $('stMax').textContent = fmtHz(s.max_rate);
     var stHf = $('stHifi');
     if (stHf) stHf.textContent = (s.hifi_rate || 'auto') === 'auto'
-      ? 'auto（跟随小尾巴最大率）' : fmtHz(s.hifi_rate) + '（锁定）';
+      ? 'Auto (DAC maximum)' : fmtHz(s.hifi_rate) + ' (locked)';
     var stB = $('stBits');
     if (stB) stB.textContent = s.bit_depth ? (s.bit_depth + '-bit') : '—';
     var stS = $('stSpk');
     if (stS) stS.textContent = (s.spk_rate || 'auto') === 'auto'
-      ? 'auto（原厂）' : fmtHz(s.spk_rate) + '（锁定）';
+      ? 'Auto (factory)' : fmtHz(s.spk_rate) + ' (locked)';
     var stSB = $('stSpkBits');
     if (stSB) stSB.textContent = state.spkBits + '-bit';
     var stDsp = $('stSpkDsp');
     if (stDsp) stDsp.textContent = Number(state.spkDsp) === 16
-      ? '16（关）' : state.spkDsp + '-bit（强制）';
+      ? '16 (Off)' : state.spkDsp + '-bit (forced)';
     $('stAudio').textContent = s.audioserver || '—';
     var dia = s.dialect && s.dialect !== 'unknown'
       ? ' / ' + (s.dialect === 'qti' ? 'AIDL' : 'HIDL') : '';
@@ -1216,34 +1219,34 @@
     var stF = $('stFiles');
     if (stF) {
       var ok = Number(s.applied_files || 0), all = Number(s.total_files || 0);
-      stF.textContent = all ? (ok + ' / ' + all + ' 个文件') : '—';
+      stF.textContent = all ? (ok + ' / ' + all + ' files') : '—';
     }
     var hOn = !(s.hal_enabled === 0 || s.hal_enabled === false);
     var hAll = Number(s.hal_files || 0), hOk = Number(s.hal_applied || 0);
     var stH = $('stHal');
     if (stH) {
-      if (!hOn) stH.textContent = '已关闭';
-      else if (!hAll) stH.textContent = '本机无此库';
-      else stH.textContent = hOk + ' / ' + hAll + ' 个库';
+      if (!hOn) stH.textContent = 'Disabled';
+      else if (!hAll) stH.textContent = 'Library not present';
+      else stH.textContent = hOk + ' / ' + hAll + ' libraries';
     }
-    $('stTarget').textContent = s.target || '未找到';
+    $('stTarget').textContent = s.target || 'Not found';
     renderTerminal($('logBox'), (s.log_tail || '').replace(/\n$/, '') || '—', false);
 
     if (s.old_module) {
-      banner('⚠ 检测到仍装着旧的一加 13 专用模块。两者会同时改写音频策略，建议先在管理器里卸载旧模块，再重启手机。', true);
+      banner('⚠ Old OnePlus 13 module detected. Both edit the same audio policy. Uninstall the old module and reboot.', true);
     } else if (!state.applied) {
-      banner('补丁当前未挂载，原厂策略正在生效。点「应用并生效」立即启用，或重启手机让模块开机自动生效。', false);
+      banner('Patch belum terpasang. Audio masih memakai pengaturan asli. Tekan Terapkan & aktifkan, atau reboot.', false);
     } else if (hOn && hAll && !hOk) {
-      banner('⚠ 策略层已生效，但 USB HAL 库（libalsautils）仍是原厂采样率表——' +
-             '真正的硬件上限大多卡在这里（常见 96k）。请点「应用并生效」重试，或重启一次让开机流程重新挂载；' +
-             '若连续两次都如此，请用「开始校验」或命令 hifi status 查看 HAL 层原因。', true);
+      banner('⚠ Policy patch active, but USB HAL (libalsautils) still has factory rates. ' +
+             'The HAL may limit the hardware rate (often 96 kHz). Retry Apply & Activate or reboot. ' +
+             'If it persists, run Start Verification or hifi status to inspect the HAL.', true);
     } else if (hOn && !hAll) {
-      banner('本机没有 AOSP 的 USB HAL 库（可能是厂商自写 HAL），模块只对策略层生效——这是正常情况，无需处理。', false);
+      banner('AOSP USB HAL library not found (vendor HAL possible). Only the policy layer is patched; this may be normal.', false);
     } else if (s.dac_max && Number(s.dac_max) < Number(s.max_rate)) {
-      banner('⚠ 检测到你的解码器上限只有 ' + fmtHz(s.dac_max) + '，但当前直通上限开到了 ' +
-             fmtHz(s.max_rate) + '。上限高于设备能力可能导致无声，建议调低。', true);
+      banner('⚠ Your DAC reports a ceiling of ' + fmtHz(s.dac_max) + ' but the selected direct ceiling is ' +
+             fmtHz(s.max_rate) + '. Unsupported rates may cause silence; lower the ceiling.', true);
     } else if (s.dac_max && Number(s.dac_max) > Number(s.max_rate)) {
-      banner('检测到你的解码器最高支持 ' + fmtHz(s.dac_max) + '，当前上限只开到 ' + fmtHz(s.max_rate) + '。可以把它调高。', false);
+      banner('DAC mendukung hingga ' + fmtHz(s.dac_max) + '; batas yang dipilih ' + fmtHz(s.max_rate) + '. Tidak perlu dinaikkan jika tidak dibutuhkan.', false);
     } else {
       banner('');
     }
@@ -1261,24 +1264,24 @@
   function renderDac(s) {
     var box = $('dacBox');
     if (!s.dac_name) {
-      box.innerHTML = '<p class="muted">未检测到 USB 音频设备。插上小尾巴后点击「重新检测」。</p>';
+      box.innerHTML = '<p class="muted">DAC belum terbaca. Sambungkan dongle lalu pindai ulang.</p>';
       return;
     }
     var html = '<div class="dname">' + esc(s.dac_name) + '</div>';
-    html += '<div class="drow">芯片上报最高采样率：<b>' + fmtHz(s.dac_max) + '</b></div>';
+    html += '<div class="drow">Batas maksimum yang didukung DAC: <b>' + fmtHz(s.dac_max) + '</b></div>';
     if (s.dac_formats) {
-      html += '<div class="drow">芯片上报格式：<b>' + esc(s.dac_formats) + '</b>（S16_LE = 16bit，S24_3LE = 24bit，S32_LE = 32bit）</div>';
+      html += '<div class="drow">Format yang didukung: <b>' + esc(s.dac_formats) + '</b> (S16_LE = 16-bit; S24_3LE = 24-bit; S32_LE = 32-bit)</div>';
     }
     var cap = dacBits(s.dac_formats);
     if (state.max && s.dac_max && Number(state.max) > Number(s.dac_max)) {
-      html += '<div class="drow">⚠ 当前直通上限高于解码器能力，可能出现无声，建议调低。</div>';
+      html += '<div class="drow">⚠ Batas rate melebihi kemampuan DAC. Turunkan agar audio tidak hilang.</div>';
     }
     if (cap && state.bits && Number(state.bits) > cap) {
-      html += '<div class="drow">⚠ 当前位深 ' + state.bits + 'bit 高于解码器能力（' + cap +
-              'bit）—— 也可能无声，建议把位深降到 ' + cap + 'bit。</div>';
+      html += '<div class="drow">⚠ Selected bit depth ' + state.bits + '-bit exceeds DAC capability (' + cap +
+              '-bit). To avoid silence, lower it to ' + cap + 'bit .</div>';
     }
     if (Number(s.dac_max) >= 96000) {
-      html += '<div class="drow">提示：96 kHz 与 192 kHz 档位始终保留，可用于兼容性排查。</div>';
+      html += '<div class="drow">Ini kemampuan DAC, bukan rate yang sedang diputar.</div>';
     }
     box.innerHTML = html;
   }
@@ -1293,6 +1296,12 @@
   }
 
   function busy(on, label) {
+    uiBusy = !!on;
+    $('liveNow').disabled = uiBusy || live.pending;
+    if (on) {
+      invalidateLive();
+      if (!live.paused) liveClear('waiting', 'Menunggu', 'Pengaturan atau pemeriksaan audio sedang diproses.');
+    } else if (!live.paused) scheduleLive(0);
     ['btnApply', 'btnReset', 'btnDac', 'btnRefresh', 'btnDiag', 'btnDoctor', 'btnAdapt',
      'btnSpkFlat', 'btnSpkAuto', 'btnPaAB', 'btnPaSafeReset'].forEach(function (id) {
       var el = $(id);
@@ -1316,7 +1325,7 @@
     var pp = $('pillPa');
     if (pp) Array.prototype.forEach.call(pp.children, function (b) { b.disabled = !!on; });
     if (on && label) $('btnApply').textContent = label;
-    if (!on) $('btnApply').textContent = '应用并生效';
+    if (!on) $('btnApply').textContent = 'Terapkan & aktifkan';
   }
 
   /* -------------------------------------------------------------- commands */
@@ -1356,18 +1365,289 @@
   function explain(e) {
     var m = String((e && e.message) || e);
     if (m === 'ROOT_BRIDGE_MISSING') {
-      return '当前环境没有 KernelSU / APatch 的 Root 桥接。请用终端执行：su -c "' +
+      return 'No root WebUI bridge found. In a terminal run: su -c "' +
              '/data/adb/modules/' + MOD_ID + '/bin/hifi status"';
     }
     if (m === 'ROOT_BRIDGE_NO_RESULT') {
-      return 'root 桥接对外可见（' + (state.bridge || '?') + '），但 ' + FORMS.length +
-             ' 种调用形式没有一个回调。请把下面「自检」里的内容发出来。';
+      return 'The root bridge is visible (' + (state.bridge || '?') + '), but ' + FORMS.length +
+             ' invocation modes returned no callback. Share the Self-Test report.';
     }
     if (m === 'MODULE_DIR_NOT_FOUND') {
-      return 'root 桥接是通的（' + (state.bridge || '?') + '，形式 ' + (state.form || '?') +
-             '），但三种探测都没找到模块目录。说明模块没装好、被禁用，或 id 不是 ' + MOD_ID + '。';
+      return 'Root bridge is working (' + (state.bridge || '?') + '; mode ' + (state.form || '?') +
+             '); none of the three probes found the module folder. It may be disabled, missing, or have an ID other than ' + MOD_ID + ' .';
     }
     return m;
+  }
+
+  /* USB playback telemetry: separate from the configuration/status refresh.
+     Never run hifi apply, doctor, or set on a timer. Only when hardware
+     is unobservable, query the bounded audio-policy output descriptors. */
+  var live = { paused: false, hidden: false, pending: false, timer: null, epoch: 0, last: null, lastFullAt: 0, fullDelay: 4000 };
+  var uiBusy = false;
+  var LIVE_INTERVAL = 2000;
+  function liveText(id, text) { $(id).textContent = text; }
+  function liveRateText(hz, estimated) {
+    var value = estimated ? (hz / 1000).toFixed(3).replace(/\.?0+$/, '') : String(hz / 1000);
+    return (estimated ? '≈ ' : '') + value.replace('.', ',') + ' kHz';
+  }
+  function liveFormatText(fmt) {
+    if (fmt === 'AUDIO_FORMAT_PCM_8_24_BIT') return '24-bit PCM (32-bit container)';
+    if (fmt === 'AUDIO_FORMAT_PCM_24_BIT_PACKED') return '24-bit PCM (packed)';
+    if (fmt === 'AUDIO_FORMAT_PCM_FLOAT') return '32-bit float PCM';
+    if (fmt === 'AUDIO_FORMAT_PCM_16_BIT') return '16-bit PCM';
+    if (fmt === 'AUDIO_FORMAT_PCM_32_BIT') return '32-bit PCM';
+    var bits = /^(?:S|U)(8|16|20|24|32)(?:_|$)/.exec(fmt || '');
+    return bits ? bits[1] + '-bit PCM (' + fmt + ')' : (fmt || 'Tidak terbaca');
+  }
+  function liveNumber(value) {
+    return /^\d+$/.test(value || '') && Number(value) > 0 && Number(value) <= 10000000 ? Number(value) : 0;
+  }
+  function parseLive(raw) {
+    var lines = String(raw || '').replace(/\r/g, '').trim().split('\n');
+    if (lines[0] !== 'HIFI_LIVE_V1') throw Error('Format data pemantauan tidak dikenali');
+    var x = { result: '', cards: [], pcm: [], clock: [], clockUnknown: [], states: [], policy: [], policyResult: '' };
+    lines.slice(1).forEach(function (line) {
+      var p = line.split('|');
+      var card = p[1];
+      if (p[0] === 'RESULT') { x.result = p[1]; return; }
+      if (p[0] === 'POLICY_RESULT') { x.policyResult = p[1]; return; }
+      if (p[0] === 'POLICY') {
+        if (/^\d+$/.test(p[1] || '') && liveNumber(p[4]) &&
+            /^[A-Za-z0-9_.-]+$/.test(p[2] || '') && /^(android|mixer|direct|offload)$/.test(p[3] || '') &&
+            /^AUDIO_FORMAT_[A-Z0-9_]+$/.test(p[5] || '')) {
+          x.policy.push({source:'policy', handle:p[1], stream:p[2], route:p[3], hz:liveNumber(p[4]),
+            fmt:p[5], channels:liveNumber(p[6]), card:/^\d+$/.test(p[7] || '') ? p[7] : '', estimated:false});
+        }
+        return;
+      }
+      if (!/^\d+$/.test(card || '')) return;
+      if (p[0] === 'CARD') x.cards.push(card);
+      if (p[0] === 'PCM' && /^(RUNNING|DRAINING)$/.test(p[3] || '') && liveNumber(p[4])) {
+        x.pcm.push({ card: card, stream: p[2], state: p[3], hz: liveNumber(p[4]),
+          fmt: /^[A-Za-z0-9_]+$/.test(p[5] || '') ? p[5] : '', channels: liveNumber(p[6]), estimated: false });
+      }
+      if (p[0] === 'CLOCK' && liveNumber(p[3])) x.clock.push({ card: card, stream: p[2], hz: liveNumber(p[3]), estimated: true });
+      if (p[0] === 'CLOCK_UNKNOWN') x.clockUnknown.push(card);
+      if (p[0] === 'STATE') x.states.push(p[2]);
+    });
+    if (['ok', 'no_usb', 'unavailable'].indexOf(x.result) < 0 ||
+        (x.result === 'ok' && !x.cards.length)) throw Error('Data pemantauan tidak lengkap');
+    if (x.policyResult !== 'ok') x.policy = [];
+    return x;
+  }
+  function liveState(tone, title, summary) {
+    $('liveIndicator').dataset.tone = tone;
+    liveText('liveIndicator', title);
+    liveText('liveSummary', summary);
+  }
+  function liveClear(tone, title, summary, freshness) {
+    live.last = null;
+    liveState(tone, title, summary);
+    liveText('liveCaption', 'SAMPLE RATE PLAYBACK');
+    liveText('liveRate', '—');
+    liveText('liveFormatLabel', 'Format output');
+    liveText('liveFormat', '—');
+    liveText('livePath', '—');
+    liveText('liveHardware', '—');
+    liveText('liveChannels', '—');
+    $('liveStreams').textContent = '';
+    $('liveStreams').hidden = true;
+    liveText('liveEvidence', 'Sumber: kernel USB / audio policy Android (hanya baca).');
+    liveText('liveFreshness', freshness || 'Tidak ada pembacaan terkini');
+    liveCompare();
+  }
+  function liveCompare() {
+    var row = live.last;
+    var source = Number($('liveSourceRate').value);
+    var msg;
+    if (!source) msg = 'Tanpa sample rate asli lagu, perubahan rate belum bisa diketahui.';
+    else if (!row || row.estimated) msg = 'Belum ada rate PCM aktual yang bisa dibandingkan.';
+    else if (row.source === 'policy') msg = row.hz === source
+      ? 'Rate output Android cocok dengan sumber. Rate hardware DAC belum terverifikasi.'
+      : 'Rate output Android berbeda dari sumber. Ada indikasi perubahan rate sebelum DAC; rate hardware belum terverifikasi.';
+    else if (row.hz === source) msg = 'Rate cocok dengan sumber. Ini belum membuktikan bit-perfect.';
+    else msg = 'Rate berbeda dari sumber yang dipilih: kemungkinan ada perubahan sample rate di jalur audio.';
+    liveText('liveCompare', msg);
+  }
+  function policyRoute(row) {
+    var kind = row.route === 'mixer' ? 'Mixer Android' : row.route === 'direct' ? 'Direct Android' :
+       row.route === 'offload' ? 'Offload Android' : 'Output Android';
+    return kind + (row.stream !== 'unknown' ? ' (' + row.stream + ')' : '');
+  }
+  function channelText(row) {
+    return row.channels ? (row.channels === 2 ? '2 (Stereo)' : String(row.channels)) : 'Tidak terbaca';
+  }
+  function renderLive(data) {
+    var hardware = data.pcm.concat(data.clock);
+    var fromPolicy = hardware.length === 0 && data.policy.length > 0;
+    var entries = fromPolicy ? data.policy : hardware;
+    var stamp = 'Dibaca ' + new Date().toLocaleTimeString();
+    liveClear('waiting', 'Menunggu', '', stamp);
+    if (!entries.length) {
+      if (data.clockUnknown.length) liveState('warn','Stream aktif','USB melaporkan stream berjalan, tetapi clock dan format tidak terbaca.');
+      else if (data.result === 'unavailable') liveState('warn','Tidak terbaca','Kernel tidak terbaca dan belum ada bukti rate output Android.');
+      else if (data.result === 'no_usb') liveState('warn','DAC tidak terlihat','Tidak ada DAC USB yang terlihat oleh kernel. Sambungkan DAC atau cek apakah pemutar memakai driver USB eksklusif.');
+      else if (data.states.length && data.states.every(function (s) { return s === 'idle'; })) {
+        if (data.policyResult === 'no_active') liveState('waiting','Tidak aktif','Tidak ada playback USB aktif yang dilaporkan kernel maupun Android.');
+        else liveState('warn','Belum terverifikasi','Kernel USB idle, tetapi output Android belum terbaca. Bisa saja audio melewati jalur lain.');
+      } else if (data.policyResult === 'no_active') liveState('waiting','Belum ada output USB','Android tidak melaporkan output USB aktif. Status kernel belum pasti.');
+      else liveState('warn','Status tidak terbaca','DAC terdeteksi, tetapi rate playback belum dapat dibuktikan. Coba verifikasi mendalam.');
+      return;
+    }
+    if (fromPolicy) {
+      liveText('liveCaption','RATE OUTPUT ANDROID');
+      liveText('liveFormatLabel','Format output Android');
+      liveText('liveHardware','Tidak terbaca');
+      liveState('warn','Android aktif','Android melaporkan playback aktif menuju USB. Rate hardware DAC belum dapat dibaca dari kernel.');
+      liveText('liveEvidence','Sumber: dumpsys media.audio_policy · output USB aktif (bukan rate fisik DAC).');
+    } else {
+      liveText('liveCaption','RATE USB DARI KERNEL');
+      liveText('liveFormatLabel','Format PCM USB');
+      liveText('livePath','USB kernel / ALSA');
+    }
+    if (entries.length === 1) {
+      var row = entries[0];
+      live.last = row;
+      liveText('liveRate',liveRateText(row.hz,row.estimated));
+      liveText('liveFormat',row.estimated ? 'Tidak terbaca' : liveFormatText(row.fmt));
+      liveText('liveChannels',channelText(row));
+      if (fromPolicy) {
+        liveText('livePath',policyRoute(row));
+        liveText('liveEvidence','Sumber: media.audio_policy · I/O ' + row.handle + ' · ' + policyRoute(row));
+      } else {
+        liveText('liveHardware',liveRateText(row.hz,row.estimated));
+        if (row.estimated) liveState('warn','Perkiraan clock','Stream USB aktif. Angka ≈ adalah perkiraan clock USB, bukan rate PCM atau kemampuan maksimum.');
+        else liveState('active',row.state === 'DRAINING' ? 'Mengakhiri stream' : 'Stream aktif','Rate dibaca dari stream playback USB di kernel, bukan dari batas konfigurasi.');
+        liveText('liveEvidence','Sumber: /proc/asound/card' + row.card + '/' + row.stream + (row.estimated ? ' (clock USB)' : '/hw_params + status'));
+      }
+    } else {
+      liveState(fromPolicy || data.clock.length ? 'warn' : 'active','Beberapa stream',fromPolicy ? 'Beberapa output Android aktif mengarah ke USB. Rate hardware belum terbaca.' : 'Lebih dari satu stream USB terlihat. Lihat hasil masing-masing.');
+      liveText('liveRate','Beberapa rate');
+      liveText('liveFormat','Lihat stream');
+      liveText('liveChannels','Lihat stream');
+      liveText('livePath','Beberapa output');
+      if (!fromPolicy) liveText('liveHardware','Lihat stream');
+      var list = $('liveStreams');
+      entries.forEach(function (row) {
+        var el = document.createElement('div');
+        el.className = 'live-stream-row';
+        el.textContent = (fromPolicy ? policyRoute(row) + ' · I/O ' + row.handle : 'USB card ' + row.card + ' · ' + row.stream) + ' · ' + liveRateText(row.hz,row.estimated) +
+          (row.estimated ? ' (perkiraan clock)' : ' · ' + liveFormatText(row.fmt) + (row.channels ? ' · ' + row.channels + ' kanal' : ''));
+        list.appendChild(el);
+      });
+      list.hidden = false;
+    }
+    liveCompare();
+  }
+  function scheduleLive(delay) {
+    if (live.timer !== null) clearTimeout(live.timer);
+    live.timer = null;
+    if (document.hidden || live.hidden || live.paused) return;
+    live.timer = setTimeout(function () { live.timer = null; pollLive(false); }, delay);
+  }
+  function invalidateLive() {
+    live.epoch++;
+    live.lastFullAt = 0;
+    if (live.timer !== null) clearTimeout(live.timer);
+    live.timer = null;
+  }
+  function pollLive(manual) {
+    if (document.hidden || live.hidden || (live.paused && !manual)) return;
+    if (live.pending || uiBusy) {
+      if (!live.paused) scheduleLive(500);
+      return;
+    }
+    if (!state.form || !state.mod) {
+      liveClear('warn', 'Menunggu root', 'Belum ada koneksi root WebUI atau folder modul belum ditemukan. Cek koneksi root di bawah.');
+      if (!live.paused) scheduleLive(3000);
+      return;
+    }
+    var b = bridge();
+    if (!b) {
+      liveClear('warn','Root tidak tersedia','Buka halaman melalui WebUI yang mendukung akses root.');
+      if (!live.paused) scheduleLive(3000);
+      return;
+    }
+    live.pending = true;
+    $('liveNow').disabled = true;
+    var epoch = live.epoch, nextDelay = 4000;
+    // Reuse the already-negotiated bridge signature; do not overwrite the
+    // diagnostics state.last or renegotiate on every poll.
+    var analyzer = window.HifiStudio && window.HifiStudio.analyzerEnabled();
+    var quickCapture = !manual && analyzer && live.lastFullAt && Date.now()-live.lastFullAt < live.fullDelay;
+    var cmd = quickCapture ? 'sh ' + q(state.mod + '/webroot/eqctl.sh') + ' capture' : 'sh ' + q(state.mod + '/webroot/live-probe.sh');
+    tryForm(b, state.form, cmd, 5000).then(function (r) {
+      if (epoch !== live.epoch) return;
+      if (!r || r.errno !== 0) throw Error('Tidak dapat membaca data kernel');
+      if (quickCapture) {
+        window.HifiStudio.readCapture(r.stdout);
+        nextDelay = 600;
+        return;
+      }
+      var data = parseLive(r.stdout);
+      live.fullDelay = (data.pcm.length || data.clock.length) ? LIVE_INTERVAL : 4000;
+      live.lastFullAt = Date.now();
+      nextDelay = live.fullDelay;
+      renderLive(data);
+      if (window.HifiEQ) window.HifiEQ.readReport(r.stdout);
+      if (window.HifiStudio) { window.HifiStudio.readReport(r.stdout); if (window.HifiStudio.analyzerEnabled()) nextDelay = 600; }
+      if (live.paused) liveText('liveFreshness', 'Snapshot manual · auto dijeda');
+    })['catch'](function () {
+      if (epoch === live.epoch) {
+        if (quickCapture) {
+          live.lastFullAt = 0;
+          window.HifiStudio.staleCapture();
+          nextDelay = 600;
+          return;
+        }
+        liveClear('warn','Pembacaan gagal','Data aktual tidak tersedia. Cek koneksi root atau tekan Cek sekarang.');
+        if (window.HifiEQ) window.HifiEQ.stale();
+        if (window.HifiStudio) window.HifiStudio.stale();
+      }
+    }).then(function () {
+      live.pending = false;
+      $('liveNow').disabled = uiBusy;
+      scheduleLive(nextDelay);
+    });
+  }
+  function runEq(args) {
+    var b = bridge();
+    if (!b || !state.form || !state.mod) return Promise.reject(new Error('WebUI root belum tersambung'));
+    if (uiBusy) return Promise.reject(new Error('Tunggu pengaturan HiFi selesai'));
+    var cmd = 'sh ' + q(state.mod + '/webroot/eqctl.sh') + ' ' + args.map(q).join(' ');
+    invalidateLive();
+    return tryForm(b, state.form, cmd, 8000).then(function (r) {
+      scheduleLive(500);
+      if (!r) throw new Error('Root timeout; cek DSP sebelum mengulang');
+      return r;
+    });
+  }
+  function liveInit() {
+    $('liveNow').addEventListener('click', function () { pollLive(true); });
+    $('liveToggle').addEventListener('click', function () {
+      live.paused = !live.paused;
+      if (live.paused && window.HifiEQ) window.HifiEQ.stale();
+      if (live.paused && window.HifiStudio) window.HifiStudio.stale();
+      invalidateLive();
+      $('liveToggle').textContent = live.paused ? 'Lanjutkan' : 'Jeda';
+      $('liveToggle').setAttribute('aria-pressed', live.paused ? 'true' : 'false');
+      liveClear('waiting', live.paused ? 'Dijeda' : 'Memuat', live.paused ? 'Pantauan otomatis dijeda. Cek sekarang untuk snapshot manual.' : 'Membaca stream USB…');
+      if (!live.paused) scheduleLive(0);
+    });
+    $('liveSourceRate').addEventListener('change', liveCompare);
+    $('liveDetails').addEventListener('click', function () { $('verificationHeading').scrollIntoView({block:'start',behavior:'smooth'}); });
+    document.addEventListener('visibilitychange', function () {
+      invalidateLive();
+      if (document.hidden) {
+        liveClear('waiting','Dijeda','Pantauan otomatis berhenti saat halaman disembunyikan.');
+        if (window.HifiEQ) window.HifiEQ.stale();
+        if (window.HifiStudio) window.HifiStudio.stale();
+      }
+      else if (!live.paused) { liveClear('waiting','Memuat','Membaca stream USB…'); scheduleLive(0); }
+    });
+    window.addEventListener('pagehide', function () { live.hidden = true; invalidateLive(); liveClear('waiting','Dijeda','Halaman ditutup atau berada di latar belakang.'); });
+    window.addEventListener('pageshow', function () { live.hidden = false; if (!live.paused) scheduleLive(0); });
+    scheduleLive(0);
   }
 
   function refresh() {
@@ -1377,8 +1657,8 @@
         var txt = String(r.stdout || '').trim();
         var start = txt.indexOf('{');
         if (start < 0) {
-          throw new Error('BAD_STATUS（hifi json 没有输出 JSON，stderr: ' +
-                          clip(String(r.stderr || '').trim(), 200) + '）');
+          throw new Error('BAD_STATUS (hifi json returned no JSON; stderr: ' +
+                          clip(String(r.stderr || '').trim(), 200) + ')');
         }
         renderStatus(JSON.parse(txt.slice(start)));
         busy(false);
@@ -1387,18 +1667,18 @@
         busy(false);
         var m = String((e && e.message) || e);
         if (m === 'ROOT_BRIDGE_MISSING') {
-          $('badgeApplied').textContent = '无 Root 桥接';
+          $('badgeApplied').textContent = 'Root belum terhubung';
           $('badgeApplied').className = 'badge off';
           var led = $('heroLed');
           if (led) led.className = 'led-dot off';
         }
-        banner('读取状态失败：' + explain(e), true);
+        banner('Failed to read status: ' + explain(e), true);
         renderDiag();
       });
   }
 
   function applySettings() {
-    busy(true, '应用中…');
+    busy(true, 'Applying…');
     return hifi('set mixer ' + state.mixer)
       .then(function () { return hifi('set max ' + state.max); })
       .then(function () { return hifi('set hifirate ' + state.hifi); })
@@ -1411,23 +1691,23 @@
       .then(function () { return hifi('apply'); })
       .then(function (r) {
         busy(false);
-        if (r.errno !== 0) { banner('应用失败：' + ((r.stdout + r.stderr).trim() || 'unknown'), true); }
+        if (r.errno !== 0) { banner('Apply failed: ' + ((r.stdout + r.stderr).trim() || 'unknown'), true); }
         else {
-          toast('已应用 · 混音 ' + fmtHz(state.mixer) + ' / 上限 ' + fmtHz(state.max) +
-                ' / HiFi 口 ' + state.hifi + ' / 位深 ' + state.bits + 'bit' +
-                ' / 扬声器 ' + (state.spk === 'auto' ? 'auto' : fmtHz(state.spk)) + ' / ' + state.spkBits + 'bit' +
-                ' / DSP ' + (Number(state.spkDsp) === 16 ? '关' : state.spkDsp + 'bit'));
+          toast('Applied · Mixer ' + fmtHz(state.mixer) + ' / ceiling ' + fmtHz(state.max) +
+                ' / HiFi port ' + state.hifi + ' / bit depth ' + state.bits + 'bit' +
+                ' / Speaker ' + (state.spk === 'auto' ? 'auto' : fmtHz(state.spk)) + ' / ' + state.spkBits + 'bit' +
+                ' / DSP ' + (Number(state.spkDsp) === 16 ? 'Off' : state.spkDsp + 'bit'));
           banner('');
         }
         return refresh();
       })
-      ['catch'](function (e) { busy(false); banner('应用失败：' + explain(e), true); renderDiag(); });
+      ['catch'](function (e) { busy(false); banner('Apply failed: ' + explain(e), true); renderDiag(); });
   }
 
   function applyPreset(key) {
     var p = PRESETS[key];
     if (!p) return;
-    busy(true, '应用中…');
+    busy(true, 'Applying…');
 
     if (p.auto) {
       return hifi('set restart ' + (state.restart ? 1 : 0))
@@ -1436,14 +1716,14 @@
           busy(false);
           var txt = ((r.stdout || '') + (r.stderr || '')).trim();
           if (r.errno !== 0) {
-            banner(txt || '自动识别失败：没有检测到 USB 音频设备', true);
+            banner(txt || 'Auto detection failed: no USB audio device', true);
           } else {
-            toast('已自动识别并配置');
+            toast('Detected and configured automatically');
             banner(txt, false);
           }
           return refresh();
         })
-        ['catch'](function (e) { busy(false); banner('自动识别失败：' + explain(e), true); renderDiag(); });
+        ['catch'](function (e) { busy(false); banner('Auto detection failed: ' + explain(e), true); renderDiag(); });
     }
 
     state.mixer = p.mixer;
@@ -1454,33 +1734,33 @@
       .then(function (r) {
         busy(false);
         if (r.errno !== 0) {
-          banner('预设应用失败：' + ((r.stdout + r.stderr).trim() || 'unknown'), true);
+          banner('Preset failed: ' + ((r.stdout + r.stderr).trim() || 'unknown'), true);
         } else {
-          toast('已切换到「' + p.label + '」· ' + fmtHz(p.max) + ' / ' + p.bits + 'bit');
+          toast('Switched to "' + p.label + '" · ' + fmtHz(p.max) + ' / ' + p.bits + 'bit');
           banner('');
         }
         return refresh();
       })
-      ['catch'](function (e) { busy(false); banner('预设应用失败：' + explain(e), true); renderDiag(); });
+      ['catch'](function (e) { busy(false); banner('Preset failed: ' + explain(e), true); renderDiag(); });
   }
 
   /* deep verification: run the on-device four-layer probe and show it in the page */
   function runDoctor() {
     var out = $('doctorBox');
-    busy(true, '校验中…');
-    if (out) renderTerminal(out, '正在采集四层证据（配置层 / 系统层 / 能力层 / 链路层）…\n' +
-      '提示：链路层只有在【正在播放】时才看得到，请保持音乐播放。', false);
+    busy(true, 'Verifying…');
+    if (out) renderTerminal(out, 'Collecting four-layer evidence (configuration / system / capability / active link)…\n' +
+      'Tip: keep music playing so the active stream can be inspected.', false);
     return hifi('doctor')
       .then(function (r) {
         busy(false);
         var txt = ((r.stdout || '') + (r.stderr || '')).trim();
-        if (out) renderTerminal(out, txt || '（没有输出）', true);
-        toast('校验完成');
+        if (out) renderTerminal(out, txt || '(No output)', true);
+        toast('Verification complete');
       })
       ['catch'](function (e) {
         busy(false);
-        if (out) renderTerminal(out, '校验失败：' + explain(e), false);
-        banner('校验失败：' + explain(e), true);
+        if (out) renderTerminal(out, 'Verification failed: ' + explain(e), false);
+        banner('Verification failed: ' + explain(e), true);
         renderDiag();
       });
   }
@@ -1488,42 +1768,42 @@
   /* device adaptation info: the [8] half, kept in its own pane */
   function runAdapt() {
     var out = $('adaptBox');
-    busy(true, '采集适配信息…');
-    if (out) renderTerminal(out, '正在采集机型适配信息（策略文件 / 补丁基线 / 真实输出路径）…\n' +
-      '换机型或刷入无效时，把这一整段发给维护者即可定位。', false);
+    busy(true, 'Collecting compatibility report…');
+    if (out) renderTerminal(out, 'Collecting device details (policy files / original baseline / actual output path)…\n' +
+      'Share this report with the maintainer if the module does not work on your device.', false);
     return hifi('adapt')
       .then(function (r) {
         busy(false);
         var txt = ((r.stdout || '') + (r.stderr || '')).trim();
-        if (out) renderTerminal(out, txt || '（没有输出）', true);
-        toast('适配信息已采集');
+        if (out) renderTerminal(out, txt || '(No output)', true);
+        toast('Compatibility report collected');
       })
       ['catch'](function (e) {
         busy(false);
-        if (out) renderTerminal(out, '采集失败：' + explain(e), false);
-        banner('采集失败：' + explain(e), true);
+        if (out) renderTerminal(out, 'Collection failed: ' + explain(e), false);
+        banner('Collection failed: ' + explain(e), true);
         renderDiag();
       });
   }
 
   function runSpeaker(tier) {
-    busy(true, '优化中…');
+    busy(true, 'Optimizing…');
     return hifi('speaker ' + tier)
       .then(function (r) {
         busy(false);
         var txt = ((r.stdout || '') + (r.stderr || '')).trim();
         if (r.errno !== 0) {
-          banner('扬声器' + (tier === 'auto' ? '还原' : '优化') + '失败：' + (txt || 'unknown'), true);
+          banner('Speaker ' + (tier === 'auto' ? 'Restore' : 'optimization') + ' failed: ' + (txt || 'unknown'), true);
         } else if (tier === 'loud') {
-          toast('扬声器响度已增强 Turbo（出厂满血Profile + 升压满载 + 数字前级补偿）');
+          toast('Turbo loudness enhancement applied');
         } else {
-          toast(tier === 'auto' ? '扬声器已还原原厂' : '扬声器已优化 (44.1k / 24bit)');
+          toast(tier === 'auto' ? 'Speaker restored to factory' : 'Speaker optimized (44.1 kHz / 24-bit)');
         }
         return refresh();
       })
       ['catch'](function (e) {
         busy(false);
-        banner('扬声器' + (tier === 'auto' ? '还原' : '优化') + '失败：' + explain(e), true);
+        banner('Speaker ' + (tier === 'auto' ? 'Restore' : 'optimization') + ' failed: ' + explain(e), true);
         renderDiag();
       });
   }
@@ -1544,10 +1824,10 @@
     if (n > 0) state.paLastNonZero = n;
     if (state.paConfirm !== n) {
       state.paConfirm = n;
-      var lvl = n === 0 ? '回到出厂 0（原厂功率，最安全）'
-                        : '把扬声器 PA 增益提高到 +' + n + 'dB';
-      banner('⚠ ' + lvl + ' —— 这会直接增大扬声器驱动功率，可能造成振膜损伤/失真/硬件损坏。' +
-             '再次点击同一档确认执行；听到破音立即回出厂 0。', true);
+      var lvl = n === 0 ? 'Return to factory 0 (safest power)'
+                        : 'Raise speaker PA gain to +' + n + 'dB';
+      banner('⚠ ' + lvl + ' — this can increase speaker power and cause distortion or permanent hardware damage.' +
+             'Tap the same level again to confirm. Reset to factory 0 immediately if you hear distortion.', true);
       var host = $('pillPa');
       if (host) {
         Array.prototype.forEach.call(host.children, function (b) {
@@ -1560,52 +1840,52 @@
       return;
     }
     state.paConfirm = null;
-    busy(true, '调整 PA…');
+    busy(true, 'Adjusting PA…');
     var tier = n === 0 ? 'gain reset' : 'gain ' + n;
     return hifi('pa ' + tier)
       .then(function (r) {
         busy(false);
         var txt = ((r.stdout || '') + (r.stderr || '')).trim();
         if (r.errno !== 0 || /不支持|未识别|被拒/.test(txt)) {
-          banner('Smart PA 调整失败：' + (txt || 'unknown'), true);
+          banner('Smart PA adjustment failed: ' + (txt || 'unknown'), true);
           toast('⚠️ ' + (paFailLine(txt) ||
-                 '本机 Smart PA 不支持档位调节（可回传 hifi adapt 协助适配）'));
+                 'Smart PA gain adjustment unsupported on this device (share hifi adapt for compatibility)'));
         } else if (n === 0) {
-          toast('PA 增益已恢复出厂');
+          toast('PA gain restored to factory');
           banner(txt, false);
         } else {
           var dbm = txt.match(/≈\s*\+([0-9]+(?:\.[0-9]+)?)\s*dB/);
-          var abs = dbm ? ('，出厂 +20dB → 现在 ≈+' + dbm[1] + 'dB') : '';
-          toast('PA 增益已切到 +' + n + ' dB 档' + abs + '，扬声器已生效');
+          var abs = dbm ? (', factory +20 dB → now ≈+' + dbm[1] + 'dB') : '';
+          toast('PA gain set to +' + n + ' dB' + abs + ', speaker changes active');
           banner(txt, false);
         }
         return refresh();
       })
       ['catch'](function (e) {
         busy(false);
-        banner('Smart PA 调整失败：' + explain(e), true);
+        banner('Smart PA adjustment failed: ' + explain(e), true);
         renderDiag();
       });
   }
 
   /* one-tap restore: lossless, reversible, settings are kept */
   function restoreFactory() {
-    var msg = '一键还原：立即卸载补丁、回到原厂音频策略，并重启音频服务。\n\n' +
-              '· 无损且可逆，原厂文件从未被改写\n' +
-              '· 当前播放会中断\n' +
-              '· 你设过的参数会保留，随时可以再启用\n\n确定继续？';
+    var msg = 'One-Tap Restore: unmount the patch, return to factory audio policy and restart audio services.\n\n' +
+              '· Non-destructive and reversible; original files are unchanged\n' +
+              '· Current playback will briefly stop\n' +
+              '· Your settings are saved and can be enabled again\n\nContinue?';
     if (!window.confirm(msg)) return;
-    busy(true, '还原中…');
+    busy(true, 'Restoring…');
     hifi('restore').then(function (r) {
       busy(false);
       if (r.errno !== 0) {
-        banner('还原失败：' + ((r.stdout + r.stderr).trim() || 'unknown'), true);
+        banner('Restore failed: ' + ((r.stdout + r.stderr).trim() || 'unknown'), true);
       } else {
-        toast('已一键还原为原厂策略');
+        toast('Restored factory audio policy');
         banner('');
       }
       return refresh();
-    })['catch'](function (e) { busy(false); banner('还原失败：' + explain(e), true); renderDiag(); });
+    })['catch'](function (e) { busy(false); banner('Restore failed: ' + explain(e), true); renderDiag(); });
   }
 
   /* ---------------------------------------------------------------- events */
@@ -1651,13 +1931,13 @@
   });
   $('btnApply').addEventListener('click', applySettings);
   $('btnReset').addEventListener('click', restoreFactory);
-  $('btnRefresh').addEventListener('click', function () { refresh(); toast('已刷新'); });
+  $('btnRefresh').addEventListener('click', function () { refresh(); toast('Refreshed'); });
   $('btnDac').addEventListener('click', function () {
     busy(true);
     hifi('dac').then(function () { return refresh(); }).then(function () {
       busy(false);
-      toast('已重新检测');
-    })['catch'](function (e) { busy(false); banner('检测失败：' + explain(e), true); renderDiag(); });
+      toast('Rescan complete');
+    })['catch'](function (e) { busy(false); banner('Rescan failed: ' + explain(e), true); renderDiag(); });
   });
 
   /* Smart PA Quick A/B Audition & Instant 0dB Safe Reset */
@@ -1693,7 +1973,7 @@
       state.last = null;
       renderDiag();
       refresh();
-      toast('已重新自检');
+      toast('Self-test complete');
     });
   }
 
@@ -1717,5 +1997,8 @@
   bgInit();
   bgBind();
   renderDiag();
+  if (window.HifiEQ) window.HifiEQ.init(runEq);
+  if (window.HifiStudio) window.HifiStudio.init(runEq);
   refresh();
+  liveInit();
 })();

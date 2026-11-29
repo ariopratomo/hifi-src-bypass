@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>HiFi SRC Bypass · 全机型 USB 直通与硬件调谐台</title>
+<title>HiFi SRC Bypass · Universal USB Direct Audio Control</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,13 +14,13 @@
     <div class="hero-main">
       <div class="brand-eyebrow">
         <span class="led-dot" id="heroLed" aria-hidden="true"></span>
-        <span class="mono-tag">AUDIO POLICY &amp; SMART PA ENGINE</span>
+        <span class="mono-tag">KONTROL AUDIO ANDROID</span>
       </div>
       <h1>HiFi SRC Bypass</h1>
-      <p class="sub">全机型 · USB 小尾巴 / 有线耳机 高解析直通 · 零重采样调谐台</p>
+      <p class="sub">Pantau kualitas audio USB yang benar-benar berjalan.</p>
     </div>
     <div class="hero-badges">
-      <span id="badgeApplied" class="badge">读取中…</span>
+      <span id="badgeApplied" class="badge">Memuat…</span>
       <span id="badgeVersion" class="badge ghost">v—</span>
     </div>
   </header>
@@ -28,52 +28,203 @@
   <!-- Global Alert / Two-Step Confirm Banner -->
   <div id="banner" class="banner hidden" role="status" aria-live="polite"></div>
 
+  <!-- Live readings are independent of configured limits. -->
+  <section class="card live-card" id="liveCard">
+    <div class="card-head live-head">
+      <div class="sec-title"><h2>Audio USB sekarang</h2></div>
+      <span id="liveIndicator" class="live-tag" data-tone="waiting">Memuat</span>
+    </div>
+    <div class="live-primary">
+      <span class="live-caption" id="liveCaption">SAMPLE RATE PLAYBACK</span>
+      <strong id="liveRate" class="live-rate tabular">—</strong>
+      <p id="liveSummary" class="live-summary">Menunggu data dari kernel dan output Android.</p>
+    </div>
+    <div class="live-grid">
+      <div><span id="liveFormatLabel">Format output</span><strong id="liveFormat">—</strong></div>
+      <div><span>Kanal audio</span><strong id="liveChannels">—</strong></div>
+      <div><span>Jalur output</span><strong id="livePath">—</strong></div>
+      <div><span>Rate hardware DAC</span><strong id="liveHardware">—</strong></div>
+    </div>
+    <div id="liveStreams" class="live-streams" hidden></div>
+    <div class="live-controls">
+      <span id="liveFreshness" class="live-freshness">Belum ada pembacaan</span>
+      <button type="button" class="btn small ghost" id="liveNow">Cek sekarang</button>
+      <button type="button" class="btn small ghost" id="liveToggle" aria-pressed="false">Jeda</button>
+    </div>
+    <details class="tech-note live-explain">
+      <summary>Apa angka ini? Apakah audio di-resample?</summary>
+      <p class="hint">Prioritas pertama adalah rate playback dari kernel USB. Jika kernel tidak melaporkan stream aktif, dashboard membaca output Android yang benar-benar aktif dan mengarah ke USB. Label menunjukkan sumber angka; rate Android tidak membuktikan rate fisik DAC. Jika hanya clock USB yang terbaca, angka diberi tanda ≈.</p>
+      <label class="live-source-label" for="liveSourceRate">Sample rate asli lagu (opsional, isi jika tahu)</label>
+      <select id="liveSourceRate" class="live-select">
+        <option value="">Tidak tahu</option>
+        <option value="44100">44,1 kHz</option><option value="48000">48 kHz</option>
+        <option value="88200">88,2 kHz</option><option value="96000">96 kHz</option>
+        <option value="176400">176,4 kHz</option><option value="192000">192 kHz</option>
+        <option value="352800">352,8 kHz</option><option value="384000">384 kHz</option>
+      </select>
+      <p id="liveCompare" class="hint">Tanpa sample rate asli lagu, perubahan rate belum bisa diketahui.</p>
+      <p class="hint">Format PCM menunjukkan lebar data yang dikirim, bukan bit depth asli lagu. Rate yang sama juga belum membuktikan bit-perfect. Jenis jalur direct/mixer ditampilkan jika Android melaporkannya. Gunakan verifikasi mendalam jika jalur belum diketahui.</p>
+      <button type="button" class="btn small ghost" id="liveDetails">Lihat verifikasi mendalam ↓</button>
+      <p id="liveEvidence" class="hint">Sumber: kernel USB / audio policy Android (hanya baca).</p>
+    </details>
+  </section>
+
+  <section class="card studio-card" id="studioCard">
+    <div class="card-head live-head"><div class="sec-title"><h2>Audio Studio · v2</h2></div><span class="live-tag" id="studioStatus" data-tone="waiting">Belum dicek</span></div>
+    <p class="hint">Mode, analyzer, profil otomatis dan diagnostik audio USB. Observasi bukan jaminan bit-perfect.</p>
+    <div class="studio-modes"><button type="button" class="btn ghost" id="studioPure">Pure / bypass</button><select id="studioMode" class="eq-select" aria-label="Mode audio"><option value="studio">Studio · netral</option><option value="audiophile">Audiophile · Dawn MS</option><option value="cinematic">Cinematic</option><option value="gaming">Gaming</option><option value="night">Night · MBC</option><option value="custom">Custom</option></select><button type="button" class="btn small" id="studioLoadMode">Muat mode</button></div>
+    <p class="hint">Mode selain Pure mengisi editor EQ; tekan Terapkan EQ untuk mengaktifkan DSP.</p>
+    <div class="studio-actions"><button type="button" id="studioRefresh" class="btn small ghost">Cek Studio</button><button type="button" id="studioEmergency" class="btn small ghost studio-danger">Emergency bypass</button></div>
+    <p class="hint" id="studioMessage" role="status">Tidak aktif secara otomatis setelah reboot.</p>
+    <details class="tech-note"><summary>Signal path · bukti saat ini</summary>
+      <div class="studio-flow">
+        <div><small>01 · Aplikasi / sesi</small><strong id="studioApp">—</strong></div>
+        <div><small>02 · Jalur Android</small><strong id="studioPath">—</strong></div>
+        <div><small>03 · DSP native</small><strong id="studioDSP">—</strong></div>
+        <div><small>04 · USB playback</small><strong id="studioUSB">—</strong></div>
+        <div><small>05 · DAC ID (USB VID:PID)</small><strong id="studioDAC">—</strong></div>
+      </div>
+      <p class="hint" id="studioXrun">XRUN belum diperiksa.</p><p class="hint" id="studioRouteFresh">Belum ada bukti sesi.</p><div id="studioSessions"></div>
+      <details class="tech-note"><summary>Riwayat jalur (sesi halaman ini)</summary><div id="studioHistory" class="studio-list"></div></details>
+    </details>
+    <details class="tech-note"><summary>Real-time analyzer · FFT / waveform</summary>
+      <label class="eq-switch"><input type="checkbox" id="studioAnalyzer"> Aktifkan analyzer sesi USB</label>
+      <span class="live-tag" data-tone="waiting" id="studioAnalyzerStatus">Nonaktif</span>
+      <p class="hint" id="studioCaptureInfo">Opt-in. Sampel mono 8-bit dari Visualizer Android, bukan pengukuran output DAC. Frame hanya disimpan sementara; tidak ada mikrofon atau upload. Analyzer tetap berjalan sampai dimatikan, termasuk saat WebUI ditutup.</p>
+      <div class="studio-meter"><div>Peak <strong id="studioPeak">—</strong></div><div>RMS <strong id="studioRMS">—</strong></div></div>
+      <p id="studioClip" class="hint">Peak belum diketahui</p>
+      <div class="studio-graph"><svg viewBox="0 0 320 100" role="img" aria-label="Spektrum FFT relatif"><path d="M0 25H320 M0 50H320 M0 75H320" stroke="currentColor" opacity=".15"/><path id="studioFFT" fill="none" stroke="var(--ok)" stroke-width="7"/></svg><div class="eq-plot-label"><span>20 Hz</span><span>FFT relatif · bin kosong tidak digambar</span><span>20 kHz</span></div></div>
+      <div class="studio-graph"><svg viewBox="0 0 320 80" role="img" aria-label="Waveform mono"><path d="M0 40H320" stroke="currentColor" opacity=".2"/><path id="studioWave" fill="none" stroke="var(--ok)" stroke-width="1.5"/></svg><div class="eq-plot-label"><span>Waveform 64 sampel</span><span>Relatif</span></div></div>
+      <div class="studio-graph"><canvas id="studioWaterfall" width="320" height="96" aria-label="Riwayat frame FFT"></canvas><div class="eq-plot-label"><span>Waterfall · frame baru di atas</span><span>48 frame maksimum</span></div></div>
+    </details>
+    <details class="tech-note"><summary>Smart Profile · DAC dan aplikasi</summary>
+      <label class="eq-switch"><input type="checkbox" id="studioAuto"> Aktifkan Smart Profile</label><p class="hint">Prioritas: UID aplikasi → satu DAC yang teridentifikasi → profil dasar. Aturan hanya berlaku jika DSP diaktifkan, dan tidak berjalan di direct/exclusive. Jika DAC ganda/ID tidak terbaca, aturan DAC dilewati.</p>
+      <label class="eq-field" for="studioTarget">Target terdeteksi</label><select id="studioTarget" class="eq-select"><option value="">Belum ada target</option></select>
+      <div class="studio-actions"><button class="btn small ghost" type="button" id="studioLookup">Cek nama aplikasi</button><button class="btn small" type="button" id="studioSaveRule">Simpan profil dasar ke target</button></div>
+      <p class="hint" id="studioTargetInfo">Atur dan terapkan EQ terlebih dahulu. Aturan menyimpan konfigurasi DSP yang sudah tersimpan, bukan perubahan editor yang belum diterapkan.</p>
+      <div id="studioRules" class="studio-list"></div>
+    </details>
+    <details class="tech-note"><summary>Backup, diagnostik &amp; pemulihan</summary>
+      <div class="studio-actions"><button class="btn small ghost" type="button" id="studioBackup">Ekspor backup</button><button class="btn small ghost" type="button" id="studioDiag">Ekspor diagnostik</button><button class="btn small ghost" type="button" id="studioDoctor">Kemampuan DAC / Doctor</button><button class="btn small ghost" type="button" id="studioConflictCheck">Cek overlap modul</button></div>
+      <p class="hint" id="studioConflicts">Konflik overlay belum diperiksa.</p><textarea id="studioText" class="eq-select eq-json" rows="6" spellcheck="false" placeholder="JSON backup / laporan diagnostik"></textarea>
+      <label class="eq-switch"><input type="checkbox" id="studioConfirm"> Ganti aturan lama dan pulihkan dalam keadaan DSP nonaktif</label>
+      <button class="btn small ghost" type="button" id="studioRestore">Pulihkan backup</button>
+      <p class="hint">Recovery Studio hanya melepas DSP/analyzer. Patch HiFi tidak diubah; fitur restore HiFi bawaan tetap tersedia.</p>
+    </details>
+    <details class="tech-note"><summary>DSP Lab · status integrasi</summary><p class="hint">Sistem aktif memakai DynamicsProcessing native. True PEQ presisi, IR convolver, crossfeed, stereo width dan dynamic EQ custom belum terhubung dengan AudioFlinger/HAL. Tidak ada sakelar palsu; lihat dokumentasi DSP Lab dalam ZIP.</p></details>
+  </section>
+
+  <!-- Native Android DSP; configuration and engine confirmation are separate. -->
+  <section class="card eq-card" id="eqCard">
+    <div class="card-head live-head">
+      <div class="sec-title"><h2>Equalizer USB · Studio</h2></div>
+      <span class="live-tag" id="eqStatus" data-tone="waiting">Belum dicek</span>
+    </div>
+    <p class="hint">DSP native Android (eksperimental). Untuk sesi media aktif melalui mixer USB. Mode direct/bit-perfect tidak diproses; patch HiFi tetap utuh.</p>
+    <div class="eq-state" aria-live="polite"><strong id="eqEngineStatus">Menunggu pemeriksaan DSP.</strong><span id="eqHardwareGain"></span><small id="eqChecked" class="hint">Belum dibaca</small></div>
+    <label class="eq-switch"><input type="checkbox" id="eqEnabled"> Aktifkan DSP saat musik diputar</label>
+    <label class="eq-field" for="eqPreset">Preset suara</label>
+    <select id="eqPreset" class="eq-select"></select>
+    <div class="eq-actions"><button type="button" class="btn" id="eqApply">Terapkan EQ</button><button type="button" class="btn ghost" id="eqOff">Matikan EQ</button><button type="button" class="btn ghost" id="eqCheck">Cek DSP</button></div>
+    <p class="eq-message hint" id="eqMessage" role="status">Pilih preset, centang aktifkan, lalu terapkan.</p>
+
+    <div class="eq-plot"><svg id="eqPlot" viewBox="0 0 320 112" role="img" aria-label="Kurva target gain EQ, bukan hasil pengukuran">
+      <path d="M16 16H304 M16 36H304 M16 56H304 M16 76H304 M16 96H304 M16 16V96 M88 16V96 M160 16V96 M232 16V96 M304 16V96" stroke="currentColor" opacity=".18" fill="none"/>
+      <path id="eqCurve" fill="none" stroke="var(--ok)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    </svg><div class="eq-plot-label"><span id="eqMinHz">31 Hz</span><span>Gain band · ±8 dB</span><span id="eqMaxHz">16 kHz</span></div></div>
+    <label class="eq-field" for="eqCount">Jumlah band</label>
+    <select class="eq-select" id="eqCount"><option value="10">10 band · sederhana</option><option value="20">20 band · detail</option><option value="31">31 band · ⅓ oktaf (jika ROM mendukung)</option></select>
+    <label class="eq-field" for="eqPreamp">Preamp <strong id="eqPreampValue">0 dB</strong></label>
+    <input class="eq-preamp" id="eqPreamp" type="range" min="-18" max="0" step=".1" value="0">
+    <p class="hint">Preamp setelah headroom otomatis: <strong id="eqEffective">0 dB</strong>. Gain positif otomatis menurunkan preamp untuk membantu mencegah clipping.</p>
+    <label class="eq-switch"><input type="checkbox" id="eqLimiter" checked> Limiter (cegah puncak berlebih)</label>
+    <div class="eq-actions"><button type="button" class="btn small ghost" id="eqAB">Bandingkan flat (A/B)</button><button type="button" class="btn small ghost" id="eqFlat">Reset semua</button></div>
+    <p class="hint" id="eqABNote">A/B mempertahankan preamp efektif. Level audio masih dapat berubah; gunakan volume rendah dan tunggu konfirmasi DSP.</p>
+    <details class="tech-note"><summary>Graphic EQ · setiap band</summary><p class="hint">Ketuk angka untuk mengisi gain presisi. + menaikkan, − menurunkan.</p><div id="eqBands" class="eq-bands"></div></details>
+    <details class="tech-note"><summary>Tuning cepat · bass, mid, treble</summary><p class="hint">Buat kurva sederhana lalu terapkan ke band native. Menggantikan kurva EQ saat ini.</p>
+      <div class="eq-quick">
+        <label>Sub-bass <strong id="eqSubValue">0 dB</strong><input id="eqSub" type="range" min="-6" max="6" step=".5" value="0"></label>
+        <label>Bass <strong id="eqBassValue">0 dB</strong><input id="eqBass" type="range" min="-6" max="6" step=".5" value="0"></label>
+        <label>Mid/vokal <strong id="eqMidValue">0 dB</strong><input id="eqMid" type="range" min="-6" max="6" step=".5" value="0"></label>
+        <label>Treble <strong id="eqTrebleValue">0 dB</strong><input id="eqTreble" type="range" min="-6" max="6" step=".5" value="0"></label>
+        <label>Air <strong id="eqAirValue">0 dB</strong><input id="eqAir" type="range" min="-6" max="6" step=".5" value="0"></label>
+      </div><button class="btn small ghost" id="eqQuickApply" type="button">Buat kurva tuning</button>
+    </details>
+    <details class="tech-note"><summary>Fine tuning · target PEQ</summary><p class="hint">Maksimal 20 filter bell/shelf/notch. Kurva target diproyeksikan otomatis ke band Android yang dipilih dan menggantikan kurva Graphic EQ sebelumnya. Bukan PEQ biquad native; Q sempit dan gain besar bisa tidak akurat. Gain band dibatasi ±8 dB.</p><div id="eqFilters"></div><div class="eq-actions"><button type="button" class="btn small ghost" id="eqAddFilter">+ Filter</button><button type="button" class="btn small ghost" id="eqClearFilters">Hapus semua</button><button type="button" class="btn small ghost" id="eqProject">Konversi ke band</button></div></details>
+    <details class="tech-note"><summary>Balance stereo &amp; limiter / kompresi</summary>
+      <label class="eq-field" for="eqBalance">Balance <strong id="eqBalanceValue">Tengah</strong></label><input id="eqBalance" type="range" min="-12" max="12" step=".5" value="0">
+      <div class="eq-plot-label"><span>Lebih kiri</span><span>Lebih kanan</span></div><p class="hint">Hanya mengurangi level salah satu kanal, tanpa boost. Memerlukan dua kanal.</p>
+      <div class="eq-dynamics">
+        <label>Threshold (dBFS)<input id="eqThreshold" type="number" min="-18" max="-.5" step=".5" value="-1"></label>
+        <label>Ratio (:1)<input id="eqRatio" type="number" min="1" max="20" step=".5" value="20"></label>
+        <label>Attack (ms)<input id="eqAttack" type="number" min="1" max="100" step="1" value="1"></label>
+        <label>Release (ms)<input id="eqRelease" type="number" min="20" max="1000" step="10" value="80"></label>
+      </div><p class="hint">Limiter adalah kompresor satu band, tanpa makeup gain. Rasio kecil = kompresi ringan. Bukan true-peak limiter.</p><button type="button" class="btn small ghost" id="eqDynamicsReset">Reset dynamics</button>
+    </details>
+    <details class="tech-note"><summary>Multiband compressor · 3 band native</summary>
+      <label class="eq-switch"><input type="checkbox" id="eqMbc"> Aktifkan MBC</label><p class="hint">Knee 6 dB, attack/release preset, tanpa makeup gain. Jika ROM menolak, nonaktifkan MBC.</p>
+      <div class="eq-stereo-row"><strong>Band</strong><strong>Threshold dB</strong><strong>Ratio :1</strong></div>
+      <div class="eq-stereo-row"><span>Bass ≤250 Hz</span><input type="number" id="eqMbcThreshold0" min="-36" max="-3" step=".5"><input type="number" id="eqMbcRatio0" min="1" max="8" step=".5"></div>
+      <div class="eq-stereo-row"><span>Mid ≤3.5 kHz</span><input type="number" id="eqMbcThreshold1" min="-36" max="-3" step=".5"><input type="number" id="eqMbcRatio1" min="1" max="8" step=".5"></div>
+      <div class="eq-stereo-row"><span>High ≤20 kHz</span><input type="number" id="eqMbcThreshold2" min="-36" max="-3" step=".5"><input type="number" id="eqMbcRatio2" min="1" max="8" step=".5"></div>
+    </details>
+    <details class="tech-note"><summary>Independent EQ · trim kiri dan kanan</summary><p class="hint">Trim ±6 dB ditambahkan ke gain bersama, dibatasi ±8 dB per kanal; stereo wajib. Headroom menghitung kedua kanal. Kurva hijau di atas hanya gain bersama.</p><div class="eq-stereo-row"><strong>Band</strong><strong>Kiri</strong><strong>Kanan</strong></div><div id="eqStereoBands"></div><button type="button" id="eqStereoReset" class="btn small ghost">Reset trim</button></details>
+    <details class="tech-note"><summary>Preset custom · simpan &amp; impor</summary>
+      <label class="eq-field" for="eqName">Nama preset</label><input type="text" maxlength="64" id="eqName" class="eq-select" placeholder="Preset gue">
+      <div class="eq-actions"><button type="button" class="btn small ghost" id="eqSave">Simpan lokal</button><button type="button" class="btn small ghost" id="eqDelete">Hapus preset terpilih</button></div>
+      <label class="eq-field" for="eqJson">JSON / Equalizer APO / AutoEQ</label><textarea id="eqJson" class="eq-select eq-json" rows="6" spellcheck="false" placeholder="Preamp: -4 dB&#10;Filter 1: ON PK Fc 100 Hz Gain 2 dB Q 1.00&#10;atau GraphicEQ: 20 0; 100 2; 1000 0"></textarea>
+      <div class="eq-actions"><button type="button" class="btn small ghost" id="eqExport">Ekspor JSON</button><button type="button" class="btn small ghost" id="eqExportAPO">Ekspor GraphicEQ</button><button type="button" class="btn small ghost" id="eqImport">Impor teks</button></div>
+      <p class="hint">Impor filter PK, LSC/LS, HSC/HS, NO/notch dan GraphicEQ. Format lain ditolak, bukan diabaikan diam-diam. Profil lama v1/v2 tetap bisa dibaca.</p>
+    </details>
+    <details class="tech-note"><summary>Uji apakah EQ benar-benar berfungsi</summary><p class="hint">Putar musik dengan volume nyaman, tekan tes lalu tunggu status DSP terpasang. Volume seharusnya turun nyata. Tekan lagi untuk memulihkan profil sebelumnya dengan volume perangkat tetap rendah. Jangan menaikkan volume untuk mengimbangi tes.</p><button type="button" id="eqTest" class="btn small ghost">Tes preamp −15 dB</button><p class="hint">Status terpasang = konfigurasi dibaca balik dari engine Android, bukan bukti akustik. Jika 31 band ditolak ROM, coba 20 atau 10. Tidak otomatis aktif setelah reboot. Tekan Terapkan lagi.</p></details>
+  </section>
+
   <!-- ==================== HERO TELEMETRY BOARD ==================== -->
   <section class="card telemetry-card">
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l3-7 4 14 3-7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>核心链路看板</h2>
+        <h2>Pengaturan audio</h2>
       </div>
-      <span class="sec-tag mono">LIVE TELEMETRY</span>
+      <span class="sec-tag mono">KONFIGURASI</span>
     </div>
 
-    <!-- Primary Hero 4-Grid (Key Acoustic Metrics) -->
+    <p class="hint">Angka di bawah adalah pengaturan dan batas yang diizinkan, bukan kualitas audio yang sedang diputar.</p>
     <div class="grid hero-grid">
       <div class="stat focal">
-        <span class="k">补丁挂载状态</span>
+        <span class="k">Status patch</span>
         <span class="v" id="stApplied">—</span>
       </div>
       <div class="stat focal">
-        <span class="k">全局混音采样率</span>
+        <span class="k">Rate mixer Android</span>
         <span class="v tabular" id="stMixer">—</span>
       </div>
       <div class="stat focal">
-        <span class="k">HiFi 直通上限</span>
+        <span class="k">Batas rate direct</span>
         <span class="v tabular" id="stMax">—</span>
       </div>
       <div class="stat focal">
-        <span class="k">直通位深上限</span>
+        <span class="k">Batas format direct</span>
         <span class="v tabular" id="stBits">—</span>
       </div>
     </div>
 
     <!-- Secondary Detailed System Telemetry -->
-    <details class="sub-telemetry" open>
+    <details class="sub-telemetry">
       <summary class="sub-telemetry-toggle">
-        <span>完整声学路由与系统参数</span>
+        <span>Detail teknis sistem</span>
         <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </summary>
       <div class="grid sub-grid">
-        <div class="stat"><span class="k">HiFi 通道率</span><span class="v tabular" id="stHifi">—</span></div>
-        <div class="stat"><span class="k">扬声器采样率</span><span class="v tabular" id="stSpk">—</span></div>
-        <div class="stat"><span class="k">扬声器位深</span><span class="v tabular" id="stSpkBits">—</span></div>
-        <div class="stat"><span class="k">DSP 位宽强制</span><span class="v tabular" id="stSpkDsp">—</span></div>
-        <div class="stat"><span class="k">音频服务</span><span class="v mono" id="stAudio">—</span></div>
-        <div class="stat"><span class="k">机型 / SDK</span><span class="v mono" id="stDevice">—</span></div>
-        <div class="stat"><span class="k">生效文件</span><span class="v tabular" id="stFiles">—</span></div>
-        <div class="stat"><span class="k">HAL 库上限</span><span class="v tabular" id="stHal">—</span></div>
-        <div class="stat wide"><span class="k">生效文件清单</span><span class="v mono" id="stTarget">—</span></div>
+        <div class="stat"><span class="k">HiFi Port Rate</span><span class="v tabular" id="stHifi">—</span></div>
+        <div class="stat"><span class="k">Speaker Sample Rate</span><span class="v tabular" id="stSpk">—</span></div>
+        <div class="stat"><span class="k">Speaker Bit Depth</span><span class="v tabular" id="stSpkBits">—</span></div>
+        <div class="stat"><span class="k">Force DSP Bit Depth</span><span class="v tabular" id="stSpkDsp">—</span></div>
+        <div class="stat"><span class="k">Audio Service</span><span class="v mono" id="stAudio">—</span></div>
+        <div class="stat"><span class="k">Device / SDK</span><span class="v mono" id="stDevice">—</span></div>
+        <div class="stat"><span class="k">Patched Files</span><span class="v tabular" id="stFiles">—</span></div>
+        <div class="stat"><span class="k">HAL Library Unlock</span><span class="v tabular" id="stHal">—</span></div>
+        <div class="stat wide"><span class="k">Mounted Files</span><span class="v mono" id="stTarget">—</span></div>
       </div>
     </details>
   </section>
@@ -83,15 +234,15 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="4" width="10" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 16v4m4-4v4M9 4V2m6 2V2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <h2>USB 解码器（小尾巴）</h2>
+        <h2>Kemampuan DAC USB</h2>
       </div>
       <button id="btnDac" class="btn small ghost">
         <svg class="ic-btn" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        重新检测
+        Pindai ulang
       </button>
     </div>
     <div id="dacBox" class="dac">
-      <p class="muted">未检测到 USB 音频设备。插上小尾巴后点击「重新检测」。</p>
+      <p class="muted">DAC belum terbaca. Sambungkan dongle lalu pindai ulang.</p>
     </div>
   </section>
 
@@ -100,21 +251,20 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>一键预设</h2>
+        <h2>Preset cepat</h2>
       </div>
-      <span class="sec-tag mono">QUICK SCENE</span>
+      <span class="sec-tag mono">PILIH PROFIL</span>
     </div>
     <div class="pills preset" id="pillPreset">
-      <button class="pill preset-auto" data-p="auto">自动识别<em>读取小尾巴上限并自动配置（推荐）</em></button>
-      <button class="pill" data-p="96k">96 kHz 高清臻音<em>高清臻音</em></button>
-      <button class="pill" data-p="384k">384 kHz 满血<em>CX31993 + MAX97220</em></button>
-      <button class="pill" data-p="192k">192 kHz 超清母带<em>Master · 母带级 24bit/192k</em></button>
-      <button class="pill" data-p="44k">44.1 kHz 全局对齐<em>曲库以 44.1k 为主</em></button>
-      <button class="pill" data-p="192mix">192 kHz 全局混音<em>混音器拉高 · 整数倍升采样</em></button>
-      <button class="pill" data-p="384mix">384 kHz 全局混音<em>拉满 · 高端机型</em></button>
+      <button class="pill preset-auto" data-p="auto">Otomatis<em>Sesuaikan batas dengan kemampuan DAC (disarankan)</em></button>
+      <button class="pill" data-p="96k">Batas 96 kHz<em>Uji kompatibilitas DAC</em></button>
+      <button class="pill" data-p="384k">Batas 384 kHz<em>Tidak memaksa semua musik ke 384 kHz</em></button>
+      <button class="pill" data-p="192k">Batas 192 kHz<em>Untuk DAC yang mendukung</em></button>
+      <button class="pill" data-p="44k">Mixer 44,1 kHz<em>Cocok untuk banyak musik CD</em></button>
+      <button class="pill" data-p="192mix">Mixer 192 kHz<em>Eksperimen upsampling</em></button>
+      <button class="pill" data-p="384mix">Mixer 384 kHz<em>Eksperimen, bukan otomatis lebih bagus</em></button>
     </div>
-    <p class="hint">点一下即完成「设置 + 应用 + 重启音频服务」，不用逐个调下面的参数。<br>
-    <strong>「自动识别」</strong>会读小尾巴对内上报的最高采样率与位深，自动挑一个不超过它、且本模块支持的档位 —— 换耳机/换小尾巴后点一下就行。</p>
+    <p class="hint">Preset langsung menerapkan pengaturan dan memulai ulang layanan audio. Pilih Otomatis jika ragu. Rate yang lebih tinggi tidak otomatis membuat suara lebih bagus. Pindai ulang setelah mengganti DAC.</p>
   </section>
 
   <!-- ==================== ZONE 1: CORE DIRECT SETTINGS ==================== -->
@@ -122,65 +272,57 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="4" y1="10" x2="4" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="21" x2="12" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="8" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="21" x2="20" y2="16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="20" y1="12" x2="20" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="20" cy="14" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        <h2>核心直通设置（USB / 有线）</h2>
+        <h2>Pengaturan lanjutan USB</h2>
       </div>
       <span class="sec-tag mono">SRC BYPASS</span>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>全局混音采样率</label>
+        <label>Rate mixer Android</label>
         <span class="field-badge">AudioFlinger Mixer</span>
       </div>
-      <p class="hint">系统<strong>混音器工作频率</strong>：与音源一致时 AudioFlinger 不再重采样，让<strong>所有 App</strong>免于 SRC。<br>
-      <strong>怎么选</strong>：按曲库多数采样率 —— 44.1k 选 <strong>44.1 kHz（推荐）</strong>，48k 为主保持 48 kHz（原厂）；192 / 384 kHz 属升采样试听（<strong>实验</strong>）。</p>
+      <p class="hint">Rate mixer digunakan aplikasi Android biasa. Pilih <strong>44,1 kHz</strong> untuk musik 44,1 kHz, <strong>48 kHz</strong> untuk banyak video, atau pertahankan bawaan jika ragu. 192/384 kHz hanya untuk eksperimen.</p>
       <div class="pills" id="pillMixer">
-        <button class="pill" data-v="44100">44.1 kHz<em>44.1k 曲库免 SRC（推荐）</em></button>
-        <button class="pill" data-v="48000">48 kHz<em>原厂默认</em></button>
-        <button class="pill" data-v="192000">192 kHz<em>高倍升采样</em></button>
-        <button class="pill" data-v="384000">384 kHz<em>拉满 · 高端机型</em></button>
+        <button class="pill" data-v="44100">44.1 kHz<em>Avoid SRC with 44.1 kHz music (recommended)</em></button>
+        <button class="pill" data-v="48000">48 kHz<em>Factory default</em></button>
+        <button class="pill" data-v="192000">192 kHz<em>High-rate upsampling</em></button>
+        <button class="pill" data-v="384000">384 kHz<em>Maximum · high-end devices</em></button>
       </div>
       <details class="tech-note">
-        <summary>展开超越原厂原理与场景操作建议</summary>
-        <p class="hint">换档<strong>把整个混音端口重写成你选的频率</strong>（框架取列表最大值，只加一项没用）；免 SRC 的前提是<strong>混音率 = 音源率</strong>。改完点「应用并生效」立即生效。<br>
-        <strong>超越原厂</strong>：原厂混音器只有 <strong>48k 一个工作率</strong>，44.1k 曲库每一帧都要过 SRC —— 把混音率钉到 <strong>44.1 kHz</strong>，全部 App 的音乐回放链路<strong>零重采样</strong>，这是本模块最大的一处超越。<br>
-        <strong>操作</strong>：以听音乐为主选 44.1k（点「应用并生效」即时切换，<strong>无需重启</strong>）；常看视频的日子切回 48k（视频等 48k 内容走 147:160 非整数重采样会变差）。切换后可在「深度校验 [3]」看到运行时上限已变成你钉的值。</p>
+        <summary>Show technical explanation and use cases</summary>
+        <p class="hint">Changing this setting rewrites the selected mixer rate in the policy configuration; adding a higher rate without selecting it is insufficient. To avoid SRC, the <strong>mixer rate must match the source rate</strong>. Tap <strong>Terapkan &amp; aktifkan</strong> after changing it. For mostly 44.1 kHz music, choose 44.1; for 48 kHz video, switch back to 48. Check the result in <strong>Deep Verification [3]</strong>. The audio service is restarted, but a phone reboot is not normally required.</p>
       </details>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>HiFi 直通上限</label>
+        <label>Batas rate direct</label>
         <span class="field-badge">DIRECT Ceiling</span>
       </div>
-      <p class="hint">USB / 有线 <strong>DIRECT 直通通道</strong>允许的最高采样率，够高才能让独占输出的音源不被压到低率。<br>
-      <strong>怎么选</strong>：按小尾巴<strong>上报的真实上限</strong>选（上面「USB 解码器」一格可见）—— 384 kHz 是 CX31993 一类芯片的上限；只到 96 kHz 的选 <strong>96 kHz</strong>，别盲目拉满。</p>
+      <p class="hint">The DIRECT output ceiling is the highest sample rate that USB/wired direct output may request. Select a value <strong>supported by your actual DAC</strong>, shown in the USB DAC card above. Many CX31993 devices report 384 kHz, but other devices may top out at 96 kHz. Higher is not automatically better.</p>
       <div class="pills rates" id="pillMax"></div>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>HiFi 通道率（USB 实际通路）</label>
+        <label>Rate port HiFi (lanjutan)</label>
         <span class="field-badge">hifi_playback</span>
       </div>
-      <p class="hint">插上小尾巴后 USB 音频<strong>不走混音器</strong>，走厂商 HiFi 端口（如 <code>hifi_playback</code>）。<br>
-      <strong>怎么选</strong>：钉在<strong>你正在听的音源采样率</strong>上，该率即<strong>零重采样直出</strong> —— 网易云「超清母带」/ QQ 音乐「臻品音质」多为 <strong>192 kHz（推荐）</strong>，96k 母带选 96 kHz。</p>
+      <p class="hint">The HiFi port rate controls the USB direct channel, if the ROM exposes one (for example, <code>hifi_playback</code>). Match it to the sample rate of your actual source if possible. For a 192 kHz master choose 192; for 96 kHz choose 96. If unsure, leave <strong>Auto</strong>.</p>
       <div class="pills" id="pillHifi"></div>
       <details class="tech-note">
-        <summary>展开 HiFi 通道直出原理与校验方法</summary>
-        <p class="hint">其余率只会上采样、不丢内容，<strong>永远不要往下选</strong>（有损下采样）；<code>auto</code>＝原厂行为。<br>
-        <strong>超越原厂</strong>：原厂 HiFi 端口<strong>永远跟着 DAC 最大能力走</strong>，任何音源都被拉到最高率重采样 —— 把它钉到<strong>你曲库的采样率</strong>，该率内容<strong>免重采样直出</strong>（192k 母带 / 臻品音质即真无损全链路）。<br>
-        <strong>操作</strong>：听 192k 母带选 <strong>192 kHz</strong>，96k 母带选 96 kHz；曲库以 44.1k 为主则钉 <strong>44.1 kHz</strong>（母带内容走 4 倍整数升采样，无损折算）。播放时在「深度校验 5b」看到 <code>hifi_playback + 192000 + PCM_32_BIT</code> 即为达成；拿不准选 <code>auto</code>（＝原厂，不会更差）。</p>
+        <summary>Show HiFi direct-path explanation and verification</summary>
+        <p class="hint">With Auto, the original device policy remains in charge; on some devices it follows the DAC maximum. Locking the rate to the music source can avoid resampling <strong>if the direct HiFi port is used</strong>. Other source rates may be resampled; a higher fixed rate does not guarantee bit-perfect playback. Inspect the active output in <strong>Deep Verification 5b</strong> while music plays.</p>
       </details>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>直通位深上限</label>
+        <label>Batas format direct</label>
         <span class="field-badge">Bit Depth</span>
       </div>
-      <p class="hint">USB / 有线输出端口的<strong>位深上限</strong>：原厂常只给 16bit，补齐到 24 / 32bit 后 Hi-Res 音源才不被截位（16bit 始终保留）。<br>
-      <strong>怎么选</strong>：解码器能收 24bit 就选 <strong>24-bit（推荐）</strong>，确定支持 32bit 才选 32-bit；<strong>16-bit</strong>＝最保守基线（<strong>实验</strong>）。选高于解码器能力可能<strong>无声</strong>。</p>
+      <p class="hint">Batas format data audio yang boleh dikirim. Gunakan 24-bit atau 32-bit jika didukung DAC. Memilih di atas kemampuan perangkat dapat menyebabkan audio hilang. Tidak menambah detail lagu.</p>
       <div class="pills" id="pillBits"></div>
     </div>
   </section>
@@ -190,7 +332,7 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="14" r="4" fill="none" stroke="currentColor" stroke-width="2"/><line x1="12" y1="6" x2="12.01" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <h2>扬声器与 Smart PA 硬件功放专区</h2>
+        <h2>Pengaturan speaker &amp; amplifier</h2>
       </div>
       <span class="sec-tag mono">SPEAKER &amp; AMP</span>
     </div>
@@ -198,51 +340,49 @@
     <!-- Speaker Quick Optimization Bar -->
     <div class="field spk-quick-field">
       <div class="field-hd">
-        <label>扬声器一键优化</label>
-        <span class="field-badge ok-tint">44.1k + 24bit 免 SRC</span>
+        <label>One-Tap Speaker Optimization</label>
+        <span class="field-badge ok-tint">44.1 kHz / 24-bit SRC bypass</span>
       </div>
-      <p class="hint">一键把扬声器 / 听筒设成「<strong>44.1 kHz + 24bit</strong>」免 SRC 组合：回放不再被系统重采样、位深同时补齐（<strong>推荐</strong>）。常外放看视频请改用「还原 auto」。</p>
+      <p class="hint">Set the speaker and earpiece to <strong>44.1 kHz / 24-bit</strong> with one tap. Suitable for 44.1 kHz music only when the phone supports it. Use <strong>Restore Auto</strong> for everyday video or if audio behaves unexpectedly.</p>
       <div class="pills">
-        <button class="pill" id="btnSpkLoud">响度增强 Turbo<em>升压满载 · 数字前级补偿</em></button>
-        <button class="pill" id="btnSpkFlat">一键优化 (44.1k / 24bit)<em>44.1k 曲库 · 推荐</em></button>
-        <button class="pill" id="btnSpkAuto">还原 auto (16bit)<em>回到原厂</em></button>
+        <button class="pill" id="btnSpkLoud">Turbo Loudness Enhancement<em>Full boost · digital preamp compensation</em></button>
+        <button class="pill" id="btnSpkFlat">Optimize (44.1 kHz / 24-bit)<em>44.1 kHz music · recommended</em></button>
+        <button class="pill" id="btnSpkAuto">Restore Auto (16-bit)<em>Restore factory defaults</em></button>
       </div>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>扬声器采样率档位</label>
+        <label>Speaker Sample Rate</label>
         <span class="field-badge">Speaker Rate</span>
       </div>
-      <p class="hint">手机<strong>扬声器 / 听筒</strong>端口的采样率：44.1k 曲库选 <strong>44.1 kHz（推荐）</strong>，其他情况保留 <strong>auto</strong>＝原厂；不要往下选（有损下采样）。</p>
+      <p class="hint">Controls the internal speaker / earpiece output port. Use <strong>44.1 kHz</strong> only for mainly 44.1 kHz music; otherwise keep <strong>Auto (factory)</strong>. Do not force a rate unsupported by the internal output.</p>
       <div class="pills" id="pillSpk"></div>
       <details class="tech-note">
-        <summary>展开外放免 SRC 与蓝牙同端口说明</summary>
-        <p class="hint"><strong>超越原厂</strong>：原厂扬声器端口常<strong>锁死 48 kHz</strong>，44.1k 音乐外放必被重采样 —— 钉到 <strong>44.1 kHz</strong> 后外放同样零重采样，与混音率组成全链路免 SRC。<br>
-        <strong>操作</strong>：外放听音乐钉 44.1k，在「深度校验 ⑤」看到「扬声器档位生效 ✅」即达成；外放看视频为主则保留 <code>auto</code>。蓝牙音箱 / 车机走同一端口，SBC / AAC 设备听感变差先回 <code>auto</code> 验证。</p>
+        <summary>Show speaker SRC and Bluetooth notes</summary>
+        <p class="hint">Some stock speaker paths are fixed at 48 kHz, requiring conversion from 44.1 kHz music. Choosing 44.1 kHz may avoid SRC when the mixer and output route both support it. Verify speaker settings using <strong>Deep Verification [5]</strong>. If Bluetooth or vehicle audio sounds worse, restore Auto.</p>
       </details>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>扬声器位深上限</label>
+        <label>Speaker Bit Depth Ceiling</label>
         <span class="field-badge">Speaker Bits</span>
       </div>
-      <p class="hint">内置 DAC 多有 24bit 能力，原厂策略却常只声明 16bit，补到 <strong>24-bit（推荐）</strong> 可减少播放截位损耗。确定硬件支持 32bit 才选 32-bit；选高于硬件能力可能扬声器<strong>无声</strong>。</p>
+      <p class="hint">Some internal audio paths support 24-bit even when their default policy advertises only 16-bit. Try <strong>24-bit</strong> only when supported. Unsupported 32-bit settings can lead to missing speaker audio.</p>
       <div class="pills" id="pillSpkBits"></div>
     </div>
 
     <div class="field">
       <div class="field-hd">
-        <label>DSP 位宽强制</label>
+        <label>Force DSP Bit Depth</label>
         <span class="field-badge">QTI ADSP ASM</span>
       </div>
-      <p class="hint">把高通 QTI 的 ADSP <strong>ASM 流强制到指定位宽</strong>（注入属性 <code>persist.vendor.audio_hal.dsp_bit_width_enforce_mode</code>）。推荐 <strong>24-bit</strong>；<strong>16（关）</strong>＝原厂行为，出问题第一个回退到它。</p>
+      <p class="hint">Injects the Qualcomm ADSP ASM bit-width property <code>persist.vendor.audio_hal.dsp_bit_width_enforce_mode</code>. <strong>16 (Off)</strong> leaves the factory behavior unchanged and is the safest setting; 24/32-bit are experimental.</p>
       <div class="pills" id="pillSpkDsp"></div>
       <details class="tech-note">
-        <summary>展开 ADSP 位宽注入与音效排障顺序</summary>
-        <p class="hint"><strong>超越原厂</strong>：原厂从不注入该属性，ADSP 混音链路按默认位宽<strong>中间截位</strong> —— 强制到 <strong>24-bit</strong> 后扬声器链路以更高位宽工作。<br>
-        <strong>操作</strong>：先在系统设置<strong>关闭杜比 / 空间音频等厂商音效</strong>（排除 DSP 叠加干扰），再选 24-bit 点「应用并生效」，重启音频服务后在「深度校验 ⑥」看到「已注入」且 live 属性 = 24 即达成。若叠加厂商音效反而变差，顺序回退「关音效 → DSP 回 16 → 位深回 16」。</p>
+        <summary>Show ADSP configuration & troubleshooting</summary>
+        <p class="hint">The property asks the vendor DSP to use a wider ASM stream. To troubleshoot, first disable conflicting Dolby/spatial vendor effects, then apply 24-bit and verify with <strong>Deep Verification [6]</strong>. If audio becomes worse, restore DSP to 16 (Off), then speaker bit depth to 16.</p>
       </details>
     </div>
 
@@ -251,13 +391,13 @@
       <div class="pa-header">
         <div>
           <span class="pa-tag">HARDWARE GAIN STAGE · TFA9874 / WSA</span>
-          <label>Smart PA 功放硬件增益调谐</label>
+          <label>Smart PA Hardware Gain</label>
         </div>
         <span class="pa-readout mono tabular" id="paMeterReadout">0 dB · SAFE</span>
       </div>
 
       <!-- Stepped Acoustic VU / Level Meter (0 to +6 dB) -->
-      <div class="pa-meter" id="paMeter" aria-label="Smart PA 功率阶梯电平表">
+      <div class="pa-meter" id="paMeter" aria-label="Smart PA stepped power meter">
         <div class="pa-seg safe active" data-lv="0"><span>0dB</span><i></i></div>
         <div class="pa-seg low" data-lv="1"><span>+1</span><i></i></div>
         <div class="pa-seg low" data-lv="2"><span>+2</span><i></i></div>
@@ -269,11 +409,10 @@
 
       <!-- Acoustic Anti-Overload Warning Callout -->
       <div class="pa-warning-box">
-        <p class="hint"><strong class="pa-alert">⚠️ 声学防过载警示：本档位直接提升功放芯片输出功率。</strong>超振膜极限会导致<strong>不可逆硬件损伤</strong>（破膜/烧音圈/永久失真）。<br>
-        · <strong>安全守则</strong>：保持<strong>出厂 0</strong> 最安全；确需增强请从 <strong>+1dB 起步、每档试听满 24h</strong>；听到<strong>破音/闷响/忽大忽小</strong>立即点下方「安全复位 0dB」。</p>
+        <p class="hint"><strong>⚠️ Hardware power warning:</strong> These settings can raise the amplifier output power. Driving the speaker beyond its limits can permanently damage the diaphragm or voice coil. <strong>Factory 0 dB is safest.</strong> If testing higher gain, start at +1 dB, allow time to evaluate each level, and hit <strong>Safe Reset 0 dB</strong> immediately if you hear distortion, popping, or volume swings.</p>
         <details class="tech-note pa-note">
-          <summary>为什么 +6dB 不等于更好听？（防负优化说明）</summary>
-          <p class="hint">响度每提升 +3dB 驱动功率翻倍，谐波失真与削峰（Clipping）同步剧增，多数机型超过 +3dB 听感收益转负；boost 建议保持<strong>满档 2</strong>（出厂基准），降档仅省电不保真。</p>
+          <summary>Why +6 dB may sound worse</summary>
+          <p class="hint">Every +3 dB roughly doubles drive power. Distortion and clipping can increase sharply, and louder is not necessarily better. For protection, leave boost at its <strong>factory setting</strong>. Lower boost may save power at the cost of headroom.</p>
         </details>
       </div>
 
@@ -282,13 +421,13 @@
 
       <!-- Intuitive A/B Audition Compare & Instant 0dB Safe Reset -->
       <div class="pa-quick-bar">
-        <button type="button" class="btn small pa-ab-btn" id="btnPaAB" title="在出厂 0dB 与您选定的增益档之间快速切换对比听感">
+        <button type="button" class="btn small pa-ab-btn" id="btnPaAB" title="Toggle between factory 0 dB and your chosen gain for comparison">
           <svg class="ic-btn" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span id="paAbLabel">A/B 试听对比 (0dB ⇄ +1dB)</span>
+          <span id="paAbLabel">A/B Listening Test (0 dB ⇄ +1 dB)</span>
         </button>
-        <button type="button" class="btn small pa-safe-btn" id="btnPaSafeReset" title="无需二次确认，立即将功放恢复至出厂 0dB 安全功率">
+        <button type="button" class="btn small pa-safe-btn" id="btnPaSafeReset" title="Immediately restore factory-safe 0 dB amplifier gain">
           <svg class="ic-btn" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          一键安全复位 0dB
+          Safe Reset to 0 dB
         </button>
       </div>
 
@@ -297,17 +436,17 @@
 
     <div class="field row">
       <div>
-        <label>应用后自动重启音频服务</label>
-        <p class="hint">开启＝点「应用并生效」后自动重启音频服务，<strong>改动立即生效</strong>（当前播放短暂中断）；关闭＝等下次重启手机生效（<strong>更稳妥</strong>）。</p>
+        <label>Mulai ulang layanan audio saat menerapkan</label>
+        <p class="hint">Enabled: <strong>Terapkan &amp; aktifkan</strong> restarts audio services, so changes take effect immediately, with a brief pause in playback. Disabled: changes wait until the next phone reboot (usually safer).</p>
       </div>
       <button id="btnRestart" class="switch" role="switch" aria-checked="false"><i></i></button>
     </div>
   </section>
 
   <!-- ==================== STICKY ERGONOMIC ACTION DOCK ==================== -->
-  <section class="actions" aria-label="核心操作栏">
-    <button id="btnApply" class="btn primary">应用并生效</button>
-    <button id="btnReset" class="btn solid-danger">一键还原</button>
+  <section class="actions" aria-label="Main Controls">
+    <button id="btnApply" class="btn primary">Terapkan &amp; aktifkan</button>
+    <button id="btnReset" class="btn solid-danger">Kembalikan bawaan</button>
   </section>
 
   <!-- ==================== CUSTOM BACKGROUND STUDIO ==================== -->
@@ -315,33 +454,33 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/><path d="M21 15l-5-5L5 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>玻璃拟态与背景画布</h2>
+        <h2>Appearance & Background</h2>
       </div>
-      <button id="btnBgOff" class="btn small ghost">关闭背景</button>
+      <button id="btnBgOff" class="btn small ghost">Disable Background</button>
     </div>
     <div class="pills" id="pillBg"></div>
     <div class="field">
-      <label>面板不透明度 <span id="bgOpacityVal" class="mono tabular">50%</span></label>
+      <label>Panel Opacity <span id="bgOpacityVal" class="mono tabular">50%</span></label>
       <input type="range" id="bgOpacity" min="0" max="100" step="5" value="50">
-      <p class="hint">背景开启时，卡片与档位面板底色的不透明度：0%＝面板全透明（背景最透出），100%＝面板完全不透明。文字始终保持不透明以保证可读。</p>
+      <p class="hint">Background opacity: <strong>0%</strong> makes panels fully transparent; <strong>100%</strong> makes them opaque. Text remains legible.</p>
     </div>
-    <p class="hint">点预设切换背景；长按无效，点「编辑」改名或自定义。自定义槽：先选图 → 裁切 → 保存。</p>
+    <p class="hint">Tap a preset to select a background. Tap Edit to rename or customize it. For custom slots: choose an image → crop → save.</p>
     <div class="field" id="bgEditor" hidden>
-      <label>裁切与缩放</label>
-      <p class="hint">框内即最终背景效果：单指拖动 / 双指缩放图片，框外变暗的部分不会被保存。</p>
+      <label>Crop & Zoom</label>
+      <p class="hint">Drag with one finger to position the picture; use two fingers to zoom. Only the area inside the crop frame will be saved.</p>
       <div class="pills" id="bgRatio"></div>
       <canvas id="bgCanvas" style="width:100%;touch-action:none;"></canvas>
       <div class="pills">
-        <input id="bgName" class="bg-name" type="text" maxlength="24" placeholder="当前槽名">
-        <button class="pill" id="btnBgRename">重命名<em>命名当前选中槽</em></button>
+        <input id="bgName" class="bg-name" type="text" maxlength="24" placeholder="Current slot name">
+        <button class="pill" id="btnBgRename">Rename<em>Rename selected slot</em></button>
       </div>
       <div class="pills">
         <input type="file" id="bgFile" accept="image/*" hidden>
-        <button class="pill" id="btnBgPick">选图<em>从手机相册选</em></button>
-        <button class="pill" id="btnBgSave">保存此区域<em>只导出框内像素</em></button>
-        <button class="pill" id="btnBgClear">清空槽<em>恢复内置图</em></button>
+        <button class="pill" id="btnBgPick">Choose Image<em>Select from gallery</em></button>
+        <button class="pill" id="btnBgSave">Save Cropped Area<em>Export only pixels inside frame</em></button>
+        <button class="pill" id="btnBgClear">Clear Slot<em>Reset to built-in image</em></button>
       </div>
-      <p class="hint">双指 / 滚轮缩放，单指拖动定位；图片最小缩放到恰好铺满裁切框，不会出现空洞；无损保存（PNG，JPEG 原图保持 JPEG 高质量 0.92）；仅超存储预算时才提示缩放，缩放发生时会明确告知尺寸，重选图可避免。</p>
+      <p class="hint">Pinch or use the wheel to zoom; drag to position. The crop is always filled. PNG is lossless; original JPEG images retain high quality. Images are resized only if they exceed the available storage budget.</p>
     </div>
     <p class="hint" id="bgState">—</p>
   </section>
@@ -351,11 +490,11 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="19" x2="20" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <h2>运行日志</h2>
+        <h2>Log modul</h2>
       </div>
       <div class="card-tools">
-        <button type="button" class="btn small ghost btn-copy" data-copy="logBox">复制</button>
-        <button id="btnRefresh" class="btn small ghost">刷新</button>
+        <button type="button" class="btn small ghost btn-copy" data-copy="logBox">Copy</button>
+        <button id="btnRefresh" class="btn small ghost">Refresh</button>
       </div>
     </div>
     <div class="term-wrap">
@@ -367,44 +506,38 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4m0 4h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <h2>自检（排障用）</h2>
+        <h2>Cek koneksi root</h2>
       </div>
       <div class="card-tools">
-        <button type="button" class="btn small ghost btn-copy" data-copy="diagBox">复制</button>
-        <button id="btnDiag" class="btn small ghost">重新自检</button>
+        <button type="button" class="btn small ghost btn-copy" data-copy="diagBox">Copy</button>
+        <button id="btnDiag" class="btn small ghost">Run Self-Test Again</button>
       </div>
     </div>
     <div class="term-wrap">
       <pre id="diagBox" class="log">—</pre>
     </div>
-    <p class="hint">状态读不出来时，把这里的内容复制或截图发出来即可定位问题：它显示 WebUI 找到了哪个 root 桥接、用的是哪一种调用形式、解析到的模块目录，以及最后一条命令的原始返回（errno / stdout / stderr）。</p>
+    <p class="hint">If the status cannot be read, copy or screenshot this panel to diagnose the root bridge, invocation mode, module directory, and last command result (errno/stdout/stderr).</p>
   </section>
 
   <section class="card">
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>深度校验（四层证据）</h2>
+        <h2 id="verificationHeading">Verifikasi mendalam</h2>
       </div>
       <div class="card-tools">
-        <button type="button" class="btn small ghost btn-fold" data-fold="doctorBox" title="折叠或展开各层证据分段">分段折叠</button>
-        <button type="button" class="btn small ghost btn-copy" data-copy="doctorBox">复制</button>
-        <button id="btnDoctor" class="btn small primary-ghost">开始校验</button>
+        <button type="button" class="btn small ghost btn-fold" data-fold="doctorBox" title="Collapse or expand evidence sections">Collapse Sections</button>
+        <button type="button" class="btn small ghost btn-copy" data-copy="doctorBox">Copy</button>
+        <button id="btnDoctor" class="btn small primary-ghost">Mulai verifikasi</button>
       </div>
     </div>
     <div class="term-wrap">
       <pre id="doctorBox" class="log tall">—</pre>
     </div>
-    <p class="hint"><strong>档位设了却不生效？先跑这里。</strong>它一次 <code>hifi doctor</code>（只跑 <code>[1]–[7]</code>），把「到底有没有真正生效」拆成四层证据：<br>
-    <strong>A 配置层</strong> 生效文件里端口的上限与位深 → <strong>B 系统层</strong> audioserver 读到的内容 →
-    <strong>C 能力层</strong> 解码器<em>声明</em>支持什么（<strong>不代表在跑</strong>）→
-    <strong>D 链路层</strong> 此刻真正协商出的 <code>rate</code> / <code>format</code> 与占用进程。</p>
+    <p class="hint"><strong>Putar musik sebelum memulai verifikasi.</strong> Pemeriksaan membaca konfigurasi, layanan audio, kemampuan DAC, dan stream aktual. Lihat bagian [5] dan [7] untuk jalur audio dan rate yang terdeteksi. Log teknis bawaan masih menggunakan format asli.</p>
     <details class="tech-note">
-      <summary>展开 D 层 closed 三种状态判定说明</summary>
-      <p class="hint">· <strong>D1</strong> 找到 0 个 pcm 目录 = 本机内核没导出这棵树（<em>不是模块没生效，改检测也没用，以 5b/5c 为准</em>）；<br>
-      · <strong>D2</strong> 有目录但全 closed = 检测时暂停了，或播放器正用自带 USB 驱动独占；<br>
-      · <strong>D3</strong> 有打开的流 = 出明细。<br>
-      5c 段会直接点名网易云 / QQ音乐 / 海贝此刻走的是<strong>直通</strong>、<strong>混音路径</strong>还是<strong>没走音频栈</strong>。末尾 <code>[7]</code> 就是<strong>当前实际输出状态速览</strong>，一屏可见。</p>
+      <summary>Show three possible closed-link states</summary>
+      <p class="hint"><strong>D1:</strong> No PCM directories means the kernel does not expose that information (use checks 5b/5c).<br><strong>D2:</strong> PCM devices exist but are closed if playback is paused or an app uses its own exclusive USB driver.<br><strong>D3:</strong> Open devices show actual stream details. Check 5c to identify direct versus mixed paths; [7] summarizes current output.</p>
     </details>
   </section>
 
@@ -412,51 +545,52 @@
     <div class="card-head">
       <div class="sec-title">
         <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h2>机型适配校验</h2>
+        <h2>Cek kompatibilitas perangkat</h2>
       </div>
       <div class="card-tools">
-        <button type="button" class="btn small ghost btn-fold" data-fold="adaptBox" title="折叠或展开适配段落">分段折叠</button>
-        <button type="button" class="btn small ghost btn-copy" data-copy="adaptBox">复制</button>
-        <button id="btnAdapt" class="btn small ghost">采集适配信息</button>
+        <button type="button" class="btn small ghost btn-fold" data-fold="adaptBox" title="Collapse or expand compatibility sections">Collapse Sections</button>
+        <button type="button" class="btn small ghost btn-copy" data-copy="adaptBox">Copy</button>
+        <button id="btnAdapt" class="btn small ghost">Collect Compatibility Report</button>
       </div>
     </div>
     <div class="term-wrap">
       <pre id="adaptBox" class="log tall">—</pre>
     </div>
-    <p class="hint"><strong>这一块解决什么：</strong>当你换了机型、或刷入后<strong>完全无效</strong>时，需要把「本机的病历」发给维护者。跑的是 <code>hifi adapt</code>，只做检测、不改任何东西，回答三件事：<br>
-    <strong>① 策略文件清单与跳过原因</strong> → <strong>② 策略基线来源</strong> → <strong>③ 音频输出真实路径与声卡号</strong>。</p>
+    <p class="hint"><strong>Device compatibility check:</strong> If this module does not work after switching devices or ROMs, collect a read-only <code>hifi adapt</code> report for the maintainer. It lists eligible policy files, why any were skipped, the original policy baseline, and actual output paths.</p>
   </section>
 
   <!-- ==================== SAFETY & ARCHITECTURE NOTES ==================== -->
   <section class="card danger-zone">
     <div class="card-head">
-      <h2>一键还原说明</h2>
-      <span class="badge ghost">无损 · 可逆</span>
+      <h2>How One-Tap Restore Works</h2>
+      <span class="badge ghost">Non-destructive · reversible</span>
     </div>
     <ul>
-      <li><strong>点「一键还原」</strong>＝立刻卸载绑定挂载，回到原厂音频策略，并重启音频服务。当前播放会中断，属正常现象。</li>
-      <li>还原是<strong>无损</strong>的：模块从不写入系统分区，原厂音频策略 XML 始终原封不动，只是上面盖了一层临时文件。</li>
-      <li>还原后模块仍然装着但处于停用状态，<strong>你设过的参数会保留</strong>，再点一次「应用并生效」就回到原来的配置。</li>
-      <li>想彻底清除：在 KernelSU / Magisk / APatch 里卸载本模块。卸载脚本会自动卸载挂载、清理 <code>/data/adb/hifi_src_bypass</code> 的全部残留并还原原厂策略。</li>
+      <li><strong>One-Tap Restore</strong> immediately unmounts the patch, restores factory audio policy behavior and restarts audio services. Playback briefly stops.</li>
+      <li>Restore is <strong>non-destructive</strong>: the module does not overwrite the original system partition files.</li>
+      <li>The module remains installed but disabled after restoring. <strong>Your previous settings are saved</strong>; press Terapkan &amp; aktifkan to enable them again.</li>
+      <li>For complete removal, uninstall the module from Magisk, KernelSU or APatch. Its uninstall script removes the bind mounts and module data.</li>
     </ul>
   </section>
 
   <section class="card notes">
-    <h2>原理与边界</h2>
+    <h2>How It Works & Limitations</h2>
     <ul>
-      <li>只替换本机<strong>原厂音频策略 XML</strong>（如 <code>/odm/etc/audio/...</code> 或 <code>/vendor/etc/...</code>），用 systemless 绑定挂载，<strong>不写入任何分区</strong>，卸载即恢复。</li>
-      <li>以<strong>本机原厂配置文件</strong>为唯一基线重建，只改采样率与位深，不增删任何混音端口 / 设备端口 / 路由；麦克风、蓝牙、扬声器、空间音频、硬件 FLAC 解码全部保持原样。</li>
-      <li>本模块把 USB / 有线的 DIRECT 直通端口上限提到你选的档位，并补齐 16 / 24 / 32-bit 三种位深 —— 网易云音乐的<strong>「独占 USB 输出」</strong>、Apple Music、QQ 音乐 Hi-Res、海贝、UAPP 等走的都是这条 DIRECT 通道。</li>
-      <li><strong>位深通常才是真瓶颈，不是采样率</strong>：原厂 USB 端口的采样率往往本就够用，却<strong>只给 16bit</strong>。所以本模块对只到 96k 的设备的收益就是「补上 24bit」。位深上限按解码器实际能力选，选高了会无声。</li>
-      <li><strong>「全局 384 kHz」在 Android 上不存在</strong>：系统混音路径必然有固定工作频率。本模块提供的是两条正交的能力 —— ① App 主动申请的独占/DIRECT 直通可达高采样率；② 把全局混音率对齐曲库以消除所有 App 的重采样。</li>
-      <li>硬件 FLAC / APE 硬解通道（<code>compress_offload_out</code>）按原厂保留，未做提升：这些解码器本身有频率上限，强行提高会导致无声。</li>
-      <li>若出现无声：点「一键还原」，或卸载模块后重启。</li>
+      <li>Original device audio policy XML files are used as a baseline. All patches are mounted systemlessly; no partitions are directly rewritten.</li>
+      <li>The policy patch is based on the device's original configuration, changing selected rates and bit depths without adding or removing audio routes or devices.</li>
+      <li>The module raises the USB/wired DIRECT output capability and advertises supported 16/24/32-bit formats. Direct output still depends on the app, ROM and device.</li>
+      <li><strong>Bit depth may be the actual bottleneck</strong>: some ROMs already expose sufficient rates but only advertise 16-bit USB audio. Set the ceiling no higher than the DAC supports.</li>
+      <li><strong>No automatic global 384 kHz for every source:</strong> Android has mixer paths with specific working rates. DIRECT playback and mixer sample-rate selection are different routes.</li>
+      <li>Hardware FLAC/APE offload paths (<code>compress_offload_out</code>) retain factory behavior; forcing unsupported rates can break audio.</li>
+      <li>If audio becomes silent, use <strong>One-Tap Restore</strong> or uninstall the module and reboot.</li>
     </ul>
   </section>
 
-  <footer class="foot">立子 · 全机型通用版 · <span id="footVersion">v—</span></footer>
+  <footer class="foot">Lizi · Universal Edition · Audio Studio UI 2.0 RC · <span id="footVersion">v—</span></footer>
 </div>
 
+<script src="eq-ui.js"></script>
+<script src="studio-ui.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

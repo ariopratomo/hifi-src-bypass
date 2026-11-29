@@ -1,0 +1,388 @@
+package hifi.eq;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.channels.FileLock;
+import java.util.*;
+import java.util.regex.*;
+
+/** Root-launched controller for the ROM's own Android DynamicsProcessing.
+ * No effect driver injection, no XML patches, no global session 0, USB media
+ * sessions only. The host build needs no Android SDK: public APIs are resolved
+ * at runtime. All native effect state is read back before reporting attached.
+ */
+public final class Main {
+    private static final float[] CENTERS10 = {31.5f,63,125,250,500,1000,2000,4000,8000,16000};
+    private static final float[] CENTERS20 = {31.5f,44.5f,63,89,125,177,250,354,500,707,1000,1414,2000,2828,4000,5657,8000,11314,16000,20000};
+    private static final float[] CENTERS31 = {20,25,31.5f,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000};
+    private static final Pattern OUT = Pattern.compile("^\\s*\\d+\\.\\s*Port ID:.*I/O handle:.*");
+    private static final Pattern START = Pattern.compile("^\\s*Outputs\\s*\\((\\d+)\\).*");
+    private static final Pattern END = Pattern.compile("^\\s*Inputs\\s*\\(\\d+\\).*");
+    private static final Pattern FMT = Pattern.compile("^\\s*AUDIO_FORMAT_PCM_[A-Z0-9_]+;\\s*(\\d+);\\s*Channel mask:.*");
+    private static final Pattern COUNT = Pattern.compile("^\\s*Global active count:\\s*(\\d+).*");
+    private static final Pattern CLIENT = Pattern.compile("Session ID:\\s*(\\d+);\\s*uid\\s+(\\d+);\\s*State:\\s*Active(?:\\b|$)");
+    private static final Pattern USB = Pattern.compile("AUDIO_DEVICE_OUT_USB_(?:HEADSET|DEVICE|ACCESSORY)(?:[^A-Z_]|$)");
+    static final class Config {
+        final boolean enabled, limiter, mbc;
+        final int count;
+        final float preamp, effective, balance, threshold, attack, release, ratio;
+        final float[] gains, mbcThreshold, mbcRatio, left, right;
+        static final float[] MBC_CUTOFF={250,3500,20000}, MBC_ATTACK={12,8,3}, MBC_RELEASE={160,120,80};
+        final String text;
+        Config(String input) {
+            text=input.trim();
+            String[] p=text.split("\\|",-1);
+            if((p.length!=5 && p.length!=10 && p.length!=15) || !p[0].matches("[01]") || !p[3].matches("[01]")) throw new IllegalArgumentException("Invalid config");
+            enabled=p[0].equals("1"); limiter=p[3].equals("1");
+            count=Integer.parseInt(p[1]); if(count!=10 && count!=20 && count!=31) throw new IllegalArgumentException("Invalid band count");
+            preamp=finite(p[2],-18,0);
+            String[] values=p[4].split(",",-1);
+            if(values.length!=count) throw new IllegalArgumentException("Invalid gain count");
+            gains=vector(p[4],count,-8,8);
+            mbc=p.length==15&&p[10].equals("1");
+            if(p.length==15&&!p[10].matches("[01]"))throw new IllegalArgumentException("Bad MBC flag");
+            mbcThreshold=p.length==15?vector(p[11],3,-36,-3):new float[]{-18,-18,-18};
+            mbcRatio=p.length==15?vector(p[12],3,1,8):new float[]{2,2,2};
+            left=p.length==15?vector(p[13],count,-6,6):new float[count];
+            right=p.length==15?vector(p[14],count,-6,6):new float[count];
+            float max=0;
+            for(int i=0;i<count;i++)max=Math.max(max,Math.max(gain(0,i),gain(1,i)));
+            effective=Math.min(preamp,max>0?-max-1:0);
+            balance=p.length>=10?finite(p[5],-12,12):0;
+            threshold=p.length>=10?finite(p[6],-18,-0.5f):-1;
+            attack=p.length>=10?finite(p[7],1,100):1;
+            release=p.length>=10?finite(p[8],20,1000):80;
+            ratio=p.length>=10?finite(p[9],1,20):20;
+        }
+        static float[] vector(String s,int n,float min,float max){
+            String[] a=s.split(",",-1);if(a.length!=n)throw new IllegalArgumentException("Invalid vector length");
+            float[] v=new float[n];for(int i=0;i<n;i++)v[i]=finite(a[i],min,max);return v;
+        }
+        float gain(int channel,int i){return Math.max(-8,Math.min(8,gains[i]+(channel==0?left[i]:channel==1?right[i]:0)));}
+        boolean stereo(){for(int i=0;i<count;i++)if(left[i]!=0||right[i]!=0)return true;return false;}
+        static float finite(String s,float min,float max) {
+            if(!s.matches("-?[0-9]+(?:\\.[0-9]{1,2})?")) throw new IllegalArgumentException("Invalid number");
+            float f=Float.parseFloat(s);
+            if(Float.isNaN(f)||Float.isInfinite(f)||f<min||f>max) throw new IllegalArgumentException("Gain out of range");
+            return f;
+        }
+        float channelGain(int ch) {
+            return effective-(ch==0?Math.max(0,balance):Math.max(0,-balance));
+        }
+        float cutoff(int i,int rate) {
+            float[] c=count==10?CENTERS10:count==20?CENTERS20:CENTERS31;
+            return i==count-1?Math.min(20000f,rate*0.49f):(float)Math.sqrt(c[i]*c[i+1]);
+        }
+    }
+    static class Output {
+        boolean usb,mixed;
+        int count=-1,rate;
+        boolean clients;
+        final Map<Integer,Integer> sessions=new TreeMap<Integer,Integer>();
+    }
+    static final class Session {
+        final int uid,rate;
+        Session(int u,int r){uid=u;rate=r;}
+    }
+    static Map<Integer,Integer> sessions(String dump)throws IOException{
+        Map<Integer,Integer> result=new TreeMap<Integer,Integer>();
+        for(Map.Entry<Integer,Session> entry:sessionInfo(dump).entrySet())result.put(entry.getKey(),entry.getValue().rate);
+        return result;
+    }
+    static Map<Integer,Session> sessionInfo(String dump) throws IOException {
+        if(dump.contains("DUMP TIMEOUT") || dump.contains("Permission Denial")) throw new IOException("Policy inaccessible");
+        boolean section=false, complete=false;
+        int expected=0, parsed=0;
+        List<Output> outputs=new ArrayList<Output>();
+        Output out=null;
+        for(String line:dump.split("\\r?\\n")){
+            Matcher m=START.matcher(line);
+            if(m.matches()){
+                section=true; expected=Integer.parseInt(m.group(1));continue;
+            }
+            if(section && END.matcher(line).matches()){complete=true;break;}
+            if(!section)continue;
+            if(OUT.matcher(line).matches()){
+                out=new Output();outputs.add(out);parsed++;
+                out.mixed=(line.contains("AUDIO_OUTPUT_FLAG_DEEP_BUFFER")||line.contains("AUDIO_OUTPUT_FLAG_PRIMARY")||line.contains("AUDIO_OUTPUT_FLAG_FAST")) &&
+                    !(line.contains("AUDIO_OUTPUT_FLAG_DIRECT")||line.contains("OFFLOAD")||line.contains("MMAP")||line.contains("BIT_PERFECT"));
+                continue;
+            }
+            if(out==null)continue;
+            if(line.toLowerCase(Locale.US).contains("audiotrack clients")||line.toLowerCase(Locale.US).contains("audiotrack active (stream) clients"))out.clients=true;
+            if(out.clients){
+                m=CLIENT.matcher(line);
+                if(m.find()){int sid=Integer.parseInt(m.group(1)),uid=Integer.parseInt(m.group(2));
+                    if(sid>0 && uid>=10000)out.sessions.put(sid,uid);}
+                continue;
+            }
+            if(line.trim().startsWith("Devices:")){
+                out.usb=USB.matcher(line).find();
+                String nonUsb=USB.matcher(line).replaceAll("");
+                if(nonUsb.contains("AUDIO_DEVICE_OUT_"))out.usb=false;
+            }
+            m=COUNT.matcher(line);if(m.matches())out.count=Integer.parseInt(m.group(1));
+            m=FMT.matcher(line);if(m.matches())out.rate=Integer.parseInt(m.group(1));
+        }
+        if(!complete||parsed<expected)throw new IOException("Incomplete audio policy");
+        Map<Integer,Session> chosen=new TreeMap<Integer,Session>();
+        Set<Integer> other=new HashSet<Integer>();
+        for(Output d:outputs){
+            if(d.count<=0)continue;
+            if(d.usb&&d.mixed&&d.rate>=44100&&d.rate<=384000){
+                for(Map.Entry<Integer,Integer> entry:d.sessions.entrySet())chosen.put(entry.getKey(),new Session(entry.getValue(),d.rate));
+            }else other.addAll(d.sessions.keySet());
+        }
+        for(Integer sid:other)chosen.remove(sid);
+        if(chosen.size()>8)throw new IOException("Too many active sessions");
+        return chosen;
+    }
+    static String dumpPolicy() throws Exception {
+        final Process process=new ProcessBuilder("/system/bin/dumpsys","-t","2","media.audio_policy").redirectErrorStream(true).start();
+        Timer timer=new Timer(true);
+        timer.schedule(new TimerTask(){public void run(){process.destroy();}},4000);
+        try {
+            BufferedReader reader=new BufferedReader(new InputStreamReader(process.getInputStream(),"UTF-8"));
+            StringBuilder text=new StringBuilder(); String line;
+            while((line=reader.readLine())!=null){
+                if(text.length()>2000000)throw new IOException("Policy dump too large");
+                text.append(line).append('\n');
+            }
+            reader.close();
+            if(process.waitFor()!=0)throw new IOException("Policy read failed");
+            return text.toString();
+        } finally {timer.cancel();process.destroy();}
+    }
+    static Object invoke(Object target,String name,Class<?>[] types,Object... args)throws Exception{
+        return target.getClass().getMethod(name,types).invoke(target,args);
+    }
+    static final Class<?>[] NONE=new Class<?>[0];
+    interface Effect {
+        boolean healthy();
+        void close();
+    }
+    static final class NativeEffect implements Effect {
+        Object effect;
+        final int session;
+        NativeEffect(int sid, int rate, Config cfg)throws Exception{
+            session=sid;
+            Class<?> dp=Class.forName("android.media.audiofx.DynamicsProcessing");
+            Class<?> config=Class.forName("android.media.audiofx.DynamicsProcessing$Config");
+            Class<?> builder=Class.forName("android.media.audiofx.DynamicsProcessing$Config$Builder");
+            Class<?> eqBand=Class.forName("android.media.audiofx.DynamicsProcessing$EqBand");
+            Class<?> limiter=Class.forName("android.media.audiofx.DynamicsProcessing$Limiter");
+            Object b=builder.getConstructor(int.class,int.class,boolean.class,int.class,boolean.class,int.class,boolean.class,int.class,boolean.class)
+                .newInstance(0,2,true,cfg.count,cfg.mbc,cfg.mbc?3:0,false,0,cfg.limiter);
+            Object c=invoke(b,"build",NONE);
+            Object fx=null;
+            try{
+                // Low priority: do not intentionally take over another DSP app.
+                fx=dp.getConstructor(int.class,int.class,config).newInstance(-100,sid,c);
+                effect=fx;
+                if(!(Boolean)invoke(fx,"hasControl",NONE))throw new IOException("Engine controlled by another effect");
+                if((Boolean)invoke(fx,"getEnabled",NONE))throw new IOException("Existing effect already enabled");
+                int channels=((Number)invoke(fx,"getChannelCount",NONE)).intValue();
+                if(channels<1||channels>8)throw new IOException("Unsupported channel count");
+                invoke(fx,"setInputGainAllChannelsTo",new Class<?>[]{float.class},cfg.effective);
+                if(cfg.stereo()&&channels!=2)throw new IOException("Independent EQ requires stereo");
+                if(cfg.balance!=0){
+                    if(channels!=2)throw new IOException("Balance requires stereo");
+                    for(int ch=0;ch<2;ch++)invoke(fx,"setInputGainByChannelIndex",new Class<?>[]{int.class,float.class},ch,cfg.channelGain(ch));
+                }
+                for(int i=0;i<cfg.count;i++){
+                    if(cfg.stereo()){
+                        for(int ch=0;ch<2;ch++){
+                            Object band=eqBand.getConstructor(boolean.class,float.class,float.class).newInstance(true,cfg.cutoff(i,rate),cfg.gain(ch,i));
+                            invoke(fx,"setPreEqBandByChannelIndex",new Class<?>[]{int.class,int.class,eqBand},ch,i,band);
+                        }
+                    }else{
+                        Object band=eqBand.getConstructor(boolean.class,float.class,float.class).newInstance(true,cfg.cutoff(i,rate),cfg.gains[i]);
+                        invoke(fx,"setPreEqBandAllChannelsTo",new Class<?>[]{int.class,eqBand},i,band);
+                    }
+                }
+                if(cfg.mbc){
+                    Class<?> mb=Class.forName("android.media.audiofx.DynamicsProcessing$MbcBand");
+                    for(int i=0;i<3;i++){
+                        Object band=mb.getConstructor(boolean.class,float.class,float.class,float.class,float.class,float.class,float.class,float.class,float.class,float.class,float.class)
+                            .newInstance(true,Config.MBC_CUTOFF[i],Config.MBC_ATTACK[i],Config.MBC_RELEASE[i],cfg.mbcRatio[i],cfg.mbcThreshold[i],6f,-90f,1f,0f,0f);
+                        invoke(fx,"setMbcBandAllChannelsTo",new Class<?>[]{int.class,mb},i,band);
+                    }
+                }
+                if(cfg.limiter){
+                    Object lim=limiter.getConstructor(boolean.class,boolean.class,int.class,float.class,float.class,float.class,float.class,float.class)
+                        .newInstance(true,true,0,cfg.attack,cfg.release,cfg.ratio,cfg.threshold,0f);
+                    invoke(fx,"setLimiterAllChannelsTo",new Class<?>[]{limiter},lim);
+                }
+                // Read back each channel and every band before enabling.
+                for(int ch=0;ch<channels;ch++){
+                    float g=((Number)invoke(fx,"getInputGainByChannelIndex",new Class<?>[]{int.class},ch)).floatValue();
+                    if(Float.isNaN(g)||Float.isInfinite(g)||Math.abs(g-(cfg.balance==0?cfg.effective:cfg.channelGain(ch)))>0.2f)throw new IOException("Preamp readback mismatch");
+                    for(int i=0;i<cfg.count;i++){
+                        Object band=invoke(fx,"getPreEqBandByChannelIndex",new Class<?>[]{int.class,int.class},ch,i);
+                        float gain=((Number)invoke(band,"getGain",NONE)).floatValue();
+                        float cutoff=((Number)invoke(band,"getCutoffFrequency",NONE)).floatValue();
+                        if(!(Boolean)invoke(band,"isEnabled",NONE)||Float.isNaN(gain)||Float.isInfinite(gain)||Float.isNaN(cutoff)||Float.isInfinite(cutoff)||Math.abs(gain-cfg.gain(ch,i))>0.2f||
+                            Math.abs(cutoff-cfg.cutoff(i,rate))>Math.max(1f,cutoff*0.01f))
+                            throw new IOException("Band readback mismatch");
+                    }
+                    if(cfg.mbc){
+                        for(int i=0;i<3;i++){
+                            Object band=invoke(fx,"getMbcBandByChannelIndex",new Class<?>[]{int.class,int.class},ch,i);
+                            if(!(Boolean)invoke(band,"isEnabled",NONE))throw new IOException("MBC disabled");
+                            verifyFloat(band,"getCutoffFrequency",Config.MBC_CUTOFF[i]);
+                            verifyFloat(band,"getAttackTime",Config.MBC_ATTACK[i]);
+                            verifyFloat(band,"getReleaseTime",Config.MBC_RELEASE[i]);
+                            verifyFloat(band,"getRatio",cfg.mbcRatio[i]);
+                            verifyFloat(band,"getThreshold",cfg.mbcThreshold[i]);
+                            verifyFloat(band,"getKneeWidth",6f);
+                            verifyFloat(band,"getNoiseGateThreshold",-90f);
+                            verifyFloat(band,"getExpanderRatio",1f);
+                            verifyFloat(band,"getPreGain",0f);
+                            verifyFloat(band,"getPostGain",0f);
+                        }
+                    }
+                    if(cfg.limiter){
+                        Object l=invoke(fx,"getLimiterByChannelIndex",new Class<?>[]{int.class},ch);
+                        if(!(Boolean)invoke(l,"isEnabled",NONE))throw new IOException("Limiter disabled");
+                        verifyFloat(l,"getThreshold",cfg.threshold);
+                        verifyFloat(l,"getAttackTime",cfg.attack);
+                        verifyFloat(l,"getReleaseTime",cfg.release);
+                        verifyFloat(l,"getRatio",cfg.ratio);
+                        verifyFloat(l,"getPostGain",0f);
+                        if(((Number)invoke(l,"getLinkGroup",NONE)).intValue()!=0)throw new IOException("Limiter link group mismatch");
+                    }
+                }
+                int status=((Number)invoke(fx,"setEnabled",new Class<?>[]{boolean.class},true)).intValue();
+                if(status!=0||!healthy())throw new IOException("Enable rejected");
+            }catch(Exception e){ close();throw e; }
+        }
+        static void verifyFloat(Object obj,String method,float expected)throws Exception{
+            float actual=((Number)invoke(obj,method,NONE)).floatValue();
+            if(Float.isNaN(actual)||Float.isInfinite(actual)||Math.abs(actual-expected)>0.2f)
+                throw new IOException(method+" readback mismatch");
+        }
+        public boolean healthy(){
+            try{return effect!=null&&(Boolean)invoke(effect,"hasControl",NONE)&&(Boolean)invoke(effect,"getEnabled",NONE);}
+            catch(Exception e){return false;}
+        }
+        public void close(){
+            if(effect==null)return;
+            try{invoke(effect,"release",NONE);}catch(Exception ignored){}
+            effect=null;
+        }
+    }
+    static String read(File file)throws IOException{
+        BufferedReader r=new BufferedReader(new FileReader(file));try{
+            String line=r.readLine();if(line==null||line.length()>1000)throw new IOException("Invalid config file");
+            return line;
+        } finally{r.close();}
+    }
+    static void status(File dir,String code,int active,int targets,float gain,String message,String generation,String revision)throws IOException{
+        String clean=message.replaceAll("[^A-Za-z0-9 ._:/()=-]", " ");
+        if(clean.length()>180)clean=clean.substring(0,180);
+        File f=File.createTempFile(".eq-status-",".tmp",dir);
+        try{
+            Writer w=new OutputStreamWriter(new FileOutputStream(f),"UTF-8");
+            w.write((System.currentTimeMillis()/1000L)+"|"+code+"|"+active+"|"+targets+"|"+gain+"|"+clean+"|"+generation+"|"+revision+"\n");w.close();
+            if(!f.renameTo(new File(dir,"status")))throw new IOException("Cannot publish status");
+        }finally{f.delete();}
+    }
+    static String why(Throwable t){
+        while(t instanceof InvocationTargetException && ((InvocationTargetException)t).getCause()!=null)t=((InvocationTargetException)t).getCause();
+        return t.getClass().getSimpleName()+": "+String.valueOf(t.getMessage());
+    }
+    static void release(Map<Integer,Effect> effects){
+        for(Effect e:effects.values())e.close();effects.clear();
+    }
+    public static void main(String[] args)throws Exception{
+        if(args.length!=2)return;
+        File dir=new File(args[0]),module=new File(args[1]);
+        RandomAccessFile lockFile=new RandomAccessFile(new File(dir,"daemon.lock"),"rw");
+        FileLock lock=null;
+        Map<Integer,Effect> effects=new TreeMap<Integer,Effect>();
+        Map<Integer,String> applied=new HashMap<Integer,String>();
+        Map<Integer,Long> retries=new HashMap<Integer,Long>();
+        String last="",lastError="",ruleRevision="",generation="0";
+        Studio.Analyzer analyzer=new Studio.Analyzer(dir);
+        try{
+            lock=lockFile.getChannel().tryLock();if(lock==null)return;
+            while(module.isDirectory()&&new File(module,"module.prop").isFile()&&!new File(module,"disable").exists()&&!new File(module,"remove").exists()){
+                generation=Studio.generation(dir);
+                Config cfg;
+                try{cfg=new Config(read(new File(dir,"config")));}catch(Exception e){status(dir,"error",0,0,0,"Invalid EQ config",generation,"");break;}
+                Studio.Settings settings=Studio.Settings.load(dir);
+                if(!cfg.enabled&&!settings.analysis)break;
+                Studio.Rules rules=Studio.Rules.load(dir);
+                if(!cfg.text.equals(last)||!rules.revision.equals(ruleRevision)){
+                    release(effects);applied.clear();retries.clear();last=cfg.text;ruleRevision=rules.revision;lastError="";
+                }
+                Map<Integer,Session> target;
+                try{target=sessionInfo(dumpPolicy());}
+                catch(Exception e){release(effects);applied.clear();analyzer.clear("waiting","Audio policy unavailable",generation);Studio.routes(dir,Collections.<Integer,Session>emptyMap(),Collections.<Integer,String>emptyMap(),Collections.<Integer,String>emptyMap(),"",generation);status(dir,cfg.enabled?"waiting":"off",0,0,cfg.effective,"Audio policy unavailable",generation,cfg.text);Thread.sleep(2500);continue;}
+                String dac=Studio.singleDac(new File("/proc/asound"));
+                Map<Integer,Config> desired=new TreeMap<Integer,Config>();
+                Map<Integer,String> selected=new TreeMap<Integer,String>();
+                Map<Integer,String> revisions=new TreeMap<Integer,String>();
+                for(Map.Entry<Integer,Session> e:target.entrySet()){
+                    Studio.Choice choice=settings.auto?rules.choose(cfg,e.getValue().uid,dac):new Studio.Choice(cfg,"base");
+                    desired.put(e.getKey(),choice.config);selected.put(e.getKey(),choice.label);
+                    revisions.put(e.getKey(),e.getValue().rate+":"+choice.config.text+":"+choice.label);
+                }
+                retries.keySet().retainAll(target.keySet());
+                for(Integer sid:new ArrayList<Integer>(effects.keySet())){
+                    if(!cfg.enabled||!target.containsKey(sid)||!revisions.get(sid).equals(applied.get(sid))||!effects.get(sid).healthy()){
+                        effects.remove(sid).close();applied.remove(sid);retries.remove(sid);
+                    }
+                }
+                if(!cfg.enabled){
+                    release(effects);applied.clear();retries.clear();
+                    status(dir,"off",0,0,cfg.effective,"DSP disabled",generation,cfg.text);
+                }else if(target.isEmpty()){
+                    release(effects);applied.clear();retries.clear();
+                    status(dir,"waiting",0,0,cfg.effective,"No eligible USB media session",generation,cfg.text);
+                }else{
+                    for(Integer sid:target.keySet()){
+                        if(effects.containsKey(sid))continue;
+                        long now=System.currentTimeMillis();Long after=retries.get(sid);
+                        if(after!=null&&now<after)continue;
+                        try{
+                            Effect e=new NativeEffect(sid,target.get(sid).rate,desired.get(sid));
+                            effects.put(sid,e);applied.put(sid,revisions.get(sid));retries.remove(sid);
+                        }catch(Exception e){lastError=why(e);retries.put(sid,now+12000);}
+                    }
+                    status(dir,effects.size()==target.size()?"attached":effects.isEmpty()?"unsupported":"partial",
+                        effects.size(),target.size(),cfg.effective,effects.size()==target.size()?"Parameters verified; see session profiles":lastError,generation,cfg.text);
+                }
+                Map<Integer,String> verified=new TreeMap<Integer,String>();
+                for(Integer sid:effects.keySet()){
+                    Config c=desired.get(sid);
+                    verified.put(sid,Float.toString(c.effective)+"|"+(c.mbc?"1":"0")+"|"+c.count);
+                }
+                Studio.routes(dir,target,selected,verified,dac,generation);
+                if(settings.analysis&&!target.isEmpty()){
+                    int sid=target.keySet().iterator().next();
+                    for(int i=0;i<8;i++){
+                        // Re-read opt-in before every frame. Do not retain raw audio history.
+                        if(!generation.equals(Studio.generation(dir)))break;
+                        if(!Studio.Settings.load(dir).analysis){analyzer.clear("off","Analyzer disabled",generation);break;}
+                        analyzer.sample(sid,target.get(sid).uid,generation);
+                        Thread.sleep(300);
+                    }
+                }else{
+                    analyzer.clear(settings.analysis?"waiting":"off",settings.analysis?"No eligible USB session":"Analyzer disabled",generation);
+                    Thread.sleep(2500);
+                }
+            }
+        }catch(Exception e){if(lock!=null)try{status(dir,"error",0,0,0,why(e),generation,last);}catch(Exception ignored){}}
+        finally{
+            // Do not alter status when losing the singleton lock to another helper.
+            if(lock!=null)analyzer.close();
+            release(effects);
+            if(lock!=null){
+                try{Config c=new Config(read(new File(dir,"config")));if(!c.enabled||new File(module,"disable").exists()||new File(module,"remove").exists())status(dir,"off",0,0,0,"Disabled",Studio.generation(dir),c.text);}catch(Exception ignored){}
+                lock.release();
+            }
+            lockFile.close();
+        }
+    }
+}

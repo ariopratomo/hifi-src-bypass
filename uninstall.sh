@@ -145,9 +145,12 @@ else
 fi
 
 # ------------------------------------------------------- 6. stray temp files
-rm -rf /data/local/tmp/hifi_src_bypass* 2>/dev/null
-rm -f  /data/local/tmp/.hifi_probe_* 2>/dev/null
-rm -f  /data/local/tmp/probe192.sh 2>/dev/null
+# Remove only known old diagnostic filenames (not user-created prefix matches).
+rm -f /data/local/tmp/hifi_src_bypass_report.txt \
+      /data/local/tmp/hifi_src_bypass_report_boot.txt \
+      /data/local/tmp/.hifi_probe_dump.txt /data/local/tmp/.hifi_probe_dump2.txt \
+      /data/local/tmp/.hifi_probe_usb.txt /data/local/tmp/.hifi_probe_usb_active.txt \
+      /data/local/tmp/.hifi_probe_dump_audio.txt /data/local/tmp/.hifi_probe_audio_buckets.txt 2>/dev/null
 rm -rf "/data/adb/modules_update/$MOD_ID" 2>/dev/null
 
 # ------------------------------------------------------- 7. final assertion

@@ -477,17 +477,25 @@ fi
 # nothing at all (see the ORDER note above the gate).  On an upgrade the
 # existing settings are kept untouched; a fresh install gets the defaults.
 STATE=/data/adb/hifi_src_bypass
-mkdir -p "$STATE/stock" "$STATE/patched" 2>/dev/null
-chmod 0755 "$STATE" "$STATE/stock" "$STATE/patched" 2>/dev/null
+if [ -L "$STATE" ] || [ -L "$STATE/stock" ] || [ -L "$STATE/patched" ] ||
+   [ -L "$STATE/config.conf" ] ||
+   { [ -e "$STATE/config.conf" ] && [ ! -f "$STATE/config.conf" ]; }; then
+  _abort "! Unsafe redirected/non-regular HiFi state or configuration."
+  exit 1
+fi
+mkdir -p "$STATE/stock" "$STATE/patched" 2>/dev/null &&
+  chmod 0700 "$STATE" &&
+  chmod 0755 "$STATE/stock" "$STATE/patched" ||
+  { _abort "! Cannot open private HiFi state."; exit 1; }
 
 if [ -r "$STATE/config.conf" ]; then
   ui_print "- existing settings kept (update in place)"
-  grep -q '^HAL_PATCH=' "$STATE/config.conf" || {
-    printf 'HAL_PATCH=1\n' >> "$STATE/config.conf"
-    ui_print "- added the new HAL_PATCH=1 setting (USB HAL layer enabled)"
-  }
+  chmod 0600 "$STATE/config.conf" || { _abort "! Cannot protect configuration."; exit 1; }
+  # The controller defaults missing HAL_PATCH to 1; no in-place append needed.
 else
-  cat > "$STATE/config.conf" <<'EOF'
+  _conf_tmp="$(umask 077; mktemp "$STATE/.config.XXXXXX")" ||
+    { _abort "! Cannot stage private configuration."; exit 1; }
+  if ! cat > "$_conf_tmp" <<'EOF'
 MIXER_RATE=48000
 MAX_RATE=384000
 BIT_DEPTH=32
@@ -495,7 +503,16 @@ ENABLED=1
 RESTART=1
 HAL_PATCH=1
 EOF
-  chmod 0644 "$STATE/config.conf" 2>/dev/null
+  then
+    rm -f "$_conf_tmp"
+    _abort "! Cannot write configuration."
+    exit 1
+  fi
+  if ! chmod 0600 "$_conf_tmp" || ! mv -f "$_conf_tmp" "$STATE/config.conf"; then
+    rm -f "$_conf_tmp"
+    _abort "! Cannot publish configuration."
+    exit 1
+  fi
   ui_print "- defaults written: mixer 48000 Hz / ceiling 384000 Hz / 32-bit"
   ui_print "  both layers enabled (policy XML + USB HAL library)"
 fi
@@ -541,15 +558,9 @@ else
   done
 fi
 
-# the bundled static mixer fallback (bin/tinymix_min, aarch64): exec bit is a
-# MUST (bin/hifi only picks it when -x), and it is only shipped for arm64
-# builds -- on anything else the absence is the safe "unknown" degradation.
-if [ -f "$MODPATH/bin/tinymix_min" ]; then
-  chmod 0755 "$MODPATH/bin/tinymix_min" 2>/dev/null
-  if command -v set_perm >/dev/null 2>&1; then
-    set_perm "$MODPATH/bin/tinymix_min" 0 0 0755
-  fi
-fi
+# Security RC ships no prebuilt mixer executable. ROM tinymix is used if
+# available; otherwise Smart PA will report unsupported/unknown.
+ui_print "- security RC: ROM tinymix only; bundled fallback withheld"
 
 # adopt the old generation's settings, if any (runs our controller once)
 [ -r "$OLD_STATE/config.conf" ] && /system/bin/sh "$MODPATH/bin/hifi" migrate >/dev/null 2>&1

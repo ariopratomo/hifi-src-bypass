@@ -13,12 +13,9 @@
 # (libalsautils.so) never can -- so a plain grep here would declare the HAL
 # target "missing" on every single boot and re-apply the patch in a loop.
 #
-# Every exit path writes a diagnostic snapshot to
-# /data/local/tmp/hifi_src_bypass_report.txt (0644).  /data/adb is root-only and
-# on a hardened ROM the adb shell cannot even stat the vendor libraries, so that
-# file is the only way to see what happened without root on the PC side -- and
-# this run is the interesting one, because by now audioserver is up and the
-# framework can tell us which policy file it actually loaded.
+# Every exit path attempts a private diagnostic snapshot under
+# /data/adb/hifi_src_bypass/diagnostics/report.txt (0600). Root is needed to
+# export; no diagnostic data is written to shell-accessible /data/local/tmp.
 #
 # ---------------------------------------------------------------------------
 # LATE_START MUST NEVER BE THE REASON A BOOT STALLS EITHER (the "stuck on the
@@ -42,6 +39,7 @@ MODDIR="${0%/*}"
 HIFI="$MODDIR/bin/hifi"
 
 STATE="${HIFI_STATE:-/data/adb/hifi_src_bypass}"
+[ ! -L "$STATE" ] || exit 0
 LOG="$STATE/last.log"
 
 note() {
@@ -178,9 +176,17 @@ snap() {
   rm -f "$STATE/bootfail.count" 2>/dev/null
   rm -f "$STATE/boot_degraded" 2>/dev/null
 
-  [ -r "$STATE/config.conf" ] || exit 0
-  grep -q '^ENABLED=1$' "$STATE/config.conf" || snap "disabled"
+  [ -f "$STATE/config.conf" ] && [ ! -L "$STATE/config.conf" ] &&
+    [ -r "$STATE/config.conf" ] || exit 0
   [ -r "$HIFI" ] || exit 0
+  # Use the controller's validated parser, not a second grep/sed interpretation
+  # of the config (which could disagree on duplicate keys, CRLF or bad values).
+  _boot_cfg="$(hifi_b 10 boot-config 2>/dev/null)" || snap "config unavailable"
+  case "$_boot_cfg" in
+    0:16|0:24|0:32) snap "disabled" ;;
+    1:16|1:24|1:32) _dsp="${_boot_cfg#*:}" ;;
+    *) snap "invalid config response" ;;
+  esac
 
   # no target list -> the controller never managed to prepare anything; let it
   # try once more from scratch instead of staying silently inert
@@ -202,18 +208,14 @@ snap() {
     # WP1: re-assert the ADSP bit-width enforce property once per boot when the
     # config asks for it.  The HAL may have started before late_start and read
     # nothing (first boot after enabling), and a repeated setprop is idempotent.
-    # Reading the knob straight from config.conf keeps this a pure property
-    # action with no audio-stack dependency; `hifi apply` remains the primary
-    # injection point (run on every apply / re-apply).
-    if [ -r "$STATE/config.conf" ]; then
-      _dsp="$(sed -n 's/^SPK_DSP_BITS=//p' "$STATE/config.conf" 2>/dev/null | head -n1)"
-      case "$_dsp" in
-        24|32)
-          setprop persist.vendor.audio_hal.dsp_bit_width_enforce_mode "$_dsp" 2>/dev/null \
-            && note "boot verify: dsp_bit_width_enforce_mode=$_dsp re-asserted"
-          ;;
-      esac
-    fi
+    # The validated knob above has no audio-stack dependency; hifi apply
+    # remains the primary injection point (run on every apply / re-apply).
+    case "$_dsp" in
+      24|32)
+        setprop persist.vendor.audio_hal.dsp_bit_width_enforce_mode "$_dsp" 2>/dev/null \
+          && note "boot verify: dsp_bit_width_enforce_mode=$_dsp re-asserted"
+        ;;
+    esac
     snap "all live"
   fi
   if [ "$missing" = -1 ]; then

@@ -35,6 +35,7 @@
 # ==============================================================================
 
 set -u
+umask 077
 
 # Offline self-test can point these at a fake tree (Windows needs forward slashes)
 CARD_ROOT="${HIFI_FAKE_ASOUND:-/proc/asound}"
@@ -52,6 +53,24 @@ STATE="${HIFI_STATE_DIR:-/data/adb/$MOD_ID}"
 CONFIG="$STATE/config.conf"
 TGT="$STATE/targets.lst"
 MARKER=HIFI_SRC_BYPASS_UNIV
+
+if [ -L "$STATE" ] || [ -L "$CONFIG" ] ||
+   { [ -e "$CONFIG" ] && [ ! -f "$CONFIG" ]; }; then
+  printf 'Refusing redirected or non-regular HiFi state/config\n' >&2
+  exit 1
+fi
+
+# Use one private per-run directory, never fixed names in /data/local/tmp.
+# This also prevents overlapping Doctor invocations from mixing snapshots.
+if want_core; then
+  [ ! -L "$STATE" ] && mkdir -p "$STATE" && chmod 0700 "$STATE" ||
+    { printf 'Cannot open private HiFi diagnostic state\n' >&2; exit 1; }
+  PROBE_TMP="$(mktemp -d "$STATE/.probe.XXXXXX")" ||
+    { printf 'Cannot create private HiFi diagnostic workspace\n' >&2; exit 1; }
+  chmod 0700 "$PROBE_TMP" || { rm -rf "$PROBE_TMP"; exit 1; }
+  trap 'rm -rf "$PROBE_TMP"' EXIT
+  trap 'exit 1' HUP INT TERM
+fi
 
 # Section [8] is a standalone pane (HIFI_PROBE_SECTION=adapt), so it cannot
 # rely on section [1]/[1b]/[7] having run -- and `set -u` would make a bare
@@ -384,7 +403,7 @@ fi
 
 # ============================================ 1b. which ports this ROM exposes
 sec 1b "本机策略里被识别到的输出端口"
-PORT_MAP="$STATE/portmap.txt"
+PORT_MAP="$PROBE_TMP/portmap.txt"
 : > "$PORT_MAP"
 if [ -n "$POLICY_FILES" ]; then
   for f in $POLICY_FILES; do
@@ -624,7 +643,7 @@ sec 3 "系统侧看到的直通端口（证据 B：audioserver 是否读到了�
 # exceeds Linux's 128 KB MAX_ARG_STRLEN, the error goes to stderr only, and the
 # symptom is "this whole section is blank" which looks like a permission
 # problem.  Redirect to a file and analyse the file.
-DUMPF=/data/local/tmp/.hifi_probe_dump.txt
+DUMPF="$PROBE_TMP/audio-policy.txt"
 dumpsys media.audio_policy > "$DUMPF" 2>/dev/null
 if [ ! -s "$DUMPF" ]; then
   printf 'dumpsys 无输出（或者被 SELinux 拦了）\n'
@@ -855,9 +874,9 @@ fi
 
 # --- 5b. what dumpsys says the audio is routed to right now ------------------
 printf '\n--- 5b. 当前音频路由（从 dumpsys 读，不需要 root；D1/D2 状态下以这段为准）---\n'
-D2=/data/local/tmp/.hifi_probe_dump2.txt
-USBF=/data/local/tmp/.hifi_probe_usb.txt
-USBF_ACTIVE=/data/local/tmp/.hifi_probe_usb_active.txt
+D2="$PROBE_TMP/audio-policy2.txt"
+USBF="$PROBE_TMP/usb.txt"
+USBF_ACTIVE="$PROBE_TMP/usb-active.txt"
 dumpsys media.audio_policy > "$D2" 2>/dev/null
 USB_REC_N=0
 USB_ACTIVE_N=0
@@ -985,7 +1004,8 @@ EOF
   SPK_ACTIVE_N=0; EARPIECE_ACTIVE_N=0; WIRED_ACTIVE_N=0
   PHONE_ACTIVE_N=0  # loudspeaker + earpiece combined (the user's phone output)
   MEDIA_PLAYING_N=0  # count of started USAGE_MEDIA AudioPlaybackConfigurations
-  DUMP_B="/data/local/tmp/.hifi_probe_dump_audio.txt"
+  DUMP_B="$PROBE_TMP/audio.txt"
+  AUDIO_BUCKETS="$PROBE_TMP/audio-buckets.txt"
   dumpsys audio 2>/dev/null > "$DUMP_B"
   # (a) dumpsys media.audio_policy -- still useful on QTI/AIDL where it's not empty
   awk -v d2="$D2" '
@@ -1016,7 +1036,7 @@ EOF
       print "EARPIECE=" epc_n + 0
       print "WIRED=" wired_n + 0
     }
-  ' > /data/local/tmp/.hifi_probe_audio_buckets.txt 2>/dev/null
+  ' > "$AUDIO_BUCKETS" 2>/dev/null
   # (b) dumpsys audio -- scan all places that hint at the routing target:
   #     * AudioPlaybackConfiguration.state:started + usage=USAGE_MEDIA      -> app
   #       is playing media right now (regardless of output device)
@@ -1058,10 +1078,10 @@ EOF
   case "$AUDIO_SPK" in ''|*[!0-9]*) AUDIO_SPK=0 ;; esac
   case "$AUDIO_EPC" in ''|*[!0-9]*) AUDIO_EPC=0 ;; esac
   case "$AUDIO_WIRED" in ''|*[!0-9]*) AUDIO_WIRED=0 ;; esac
-  if [ -r /data/local/tmp/.hifi_probe_audio_buckets.txt ]; then
-    A_SPK="$(sed -n 's/^SPK=//p' /data/local/tmp/.hifi_probe_audio_buckets.txt | head -1)"
-    A_EPC="$(sed -n 's/^EARPIECE=//p' /data/local/tmp/.hifi_probe_audio_buckets.txt | head -1)"
-    A_WIRED="$(sed -n 's/^WIRED=//p' /data/local/tmp/.hifi_probe_audio_buckets.txt | head -1)"
+  if [ -r "$AUDIO_BUCKETS" ]; then
+    A_SPK="$(sed -n 's/^SPK=//p' "$AUDIO_BUCKETS" | head -1)"
+    A_EPC="$(sed -n 's/^EARPIECE=//p' "$AUDIO_BUCKETS" | head -1)"
+    A_WIRED="$(sed -n 's/^WIRED=//p' "$AUDIO_BUCKETS" | head -1)"
     case "$A_SPK" in ''|*[!0-9]*) A_SPK=0 ;; esac
     case "$A_EPC" in ''|*[!0-9]*) A_EPC=0 ;; esac
     case "$A_WIRED" in ''|*[!0-9]*) A_WIRED=0 ;; esac
@@ -1072,7 +1092,7 @@ EOF
   PHONE_ACTIVE_N=$((SPK_ACTIVE_N + EARPIECE_ACTIVE_N))
   printf '  本机扬声器活动输出 : %s 条（speaker %s / earpiece %s / wired %s / 媒体 started 流 %s）\n' \
     "$PHONE_ACTIVE_N" "$SPK_ACTIVE_N" "$EARPIECE_ACTIVE_N" "$WIRED_ACTIVE_N" "$MEDIA_PLAYING_N"
-  rm -f /data/local/tmp/.hifi_probe_audio_buckets.txt 2>/dev/null
+  rm -f "$AUDIO_BUCKETS" 2>/dev/null
   rm -f "$DUMP_B" 2>/dev/null
 
   printf '  路由到 USB 的输出（共 %s 条，其中活动的 %s 条；原文）：\n' "$USB_REC_N" "$USB_ACTIVE_N"
@@ -1620,7 +1640,7 @@ printf '  2) 本段 [7] 的"排查明细"整段\n'
 printf '  3) 一句话：型号 / 系统版本 / 小尾巴型号 / 现象（无声、卡在 96k、还是完全没反应）\n'
 printf '  想一次性导出成文件的话：在管理器终端执行\n'
 printf '     sh /data/adb/modules/%s/bin/hifi report\n' "$MOD_ID"
-printf '  它会写到 /data/local/tmp/hifi_src_bypass_report.txt，无需 root 即可 adb pull 取回。\n'
+printf '  报告保存到 /data/adb/hifi_src_bypass/diagnostics/report.txt，需 root 导出。\n'
 hr
 
 # --- 8·A SmartPA 检测（扬声器档位的物理天花板） -----------------------------
@@ -1698,15 +1718,10 @@ unset _SP_MODEL _SP_EVID _dm _d _l
 # （tfa / wsa / aw_ / cs35 / smartpa，大小写不敏感）。这是纯读操作：
 # 用户把 [8] 段整段贴回，维护者就能从控件名直接推新的后端映射。
 printf '\n--- PA mixer 控件快照（回传用：贴回本段即可帮忙适配新机型）---\n'
-# tinymix userland: the PATH binary, or the module's static fallback
-# (bin/tinymix_min, same legacy 3-field dialect as the real tinymix -- see
-# bin/hifi).  `_PA_TMIX` is the command actually invoked; the banner names it
-# so a maintainer report says WHICH userland produced the dump.
+# Use only the ROM/PATH mixer; do not invoke an unverified module binary.
 _PA_TMIX=""
 if command -v tinymix >/dev/null 2>&1; then
   _PA_TMIX="tinymix"
-elif [ -x "$MODDIR/bin/tinymix_min" ]; then
-  _PA_TMIX="$MODDIR/bin/tinymix_min"
 fi
 if [ -n "$_PA_TMIX" ]; then
   _pa_snap="$STATE/pa.txt"

@@ -75,7 +75,7 @@ VOLCHECK="$MODDIR/payload/check_volume.awk"
 # The old OnePlus-13-only module.  If it is still installed, its bind mount
 # would fight ours, so we notice it and say so instead of failing cryptically.
 OLD_ID=op13_hifi_src_bypass
-OLD_STATE=/data/adb/op13_hifi
+OLD_STATE="$PROOT/data/adb/op13_hifi"
 
 # ------------------------------------------------------------------- defaults
 # Every key MUST be initialised here: the script runs under `set -u` and
@@ -237,8 +237,16 @@ log() {
 }
 
 ensure_dirs() {
-  mkdir -p "$STATE/stock" "$STATE/patched" 2>/dev/null
-  chmod 0755 "$STATE" "$STATE/stock" "$STATE/patched" 2>/dev/null
+  # State is root-owned; never follow a redirected state/config path.
+  if [ -L "$STATE" ] || [ -L "$STATE/stock" ] || [ -L "$STATE/patched" ] ||
+     [ -L "$CONF" ] || { [ -e "$CONF" ] && [ ! -f "$CONF" ]; }; then
+    printf 'Refusing redirected or non-regular HiFi state/config\n' >&2
+    exit 1
+  fi
+  mkdir -p "$STATE/stock" "$STATE/patched" 2>/dev/null &&
+    chmod 0700 "$STATE" 2>/dev/null &&
+    chmod 0755 "$STATE/stock" "$STATE/patched" 2>/dev/null ||
+    { printf 'Cannot open private HiFi state\n' >&2; exit 1; }
 }
 
 # ============================================================================
@@ -549,8 +557,49 @@ maybe_warn_qti_mixer44k() {
   printf '%s\n' "$QTI_AIDL_MIXER44K_WARN"
 }
 
+# A config is data, never shell code. Parse only the canonical keys and their
+# finite value sets; tolerate comments, LF/CRLF and missing final newline.
+# No eval, expansion, source, or assignment to arbitrary shell variables.
+read_config_file() {
+  _cfg_file="$1"
+  [ -f "$_cfg_file" ] && [ ! -L "$_cfg_file" ] && [ -r "$_cfg_file" ] || return 1
+  _cfg_cr="$(printf '\r')"
+  _cfg_line=""
+  while IFS= read -r _cfg_line || [ -n "$_cfg_line" ]; do
+    _cfg_line="${_cfg_line%$_cfg_cr}"
+    _cfg_value="${_cfg_line#*=}"
+    case "$_cfg_line" in
+      MIXER_RATE=44100|MIXER_RATE=48000|MIXER_RATE=192000|MIXER_RATE=384000) MIXER_RATE="$_cfg_value" ;;
+      MAX_RATE=48000|MAX_RATE=96000|MAX_RATE=176400|MAX_RATE=192000|MAX_RATE=352800|MAX_RATE=384000) MAX_RATE="$_cfg_value" ;;
+      BIT_DEPTH=16|BIT_DEPTH=24|BIT_DEPTH=32) BIT_DEPTH="$_cfg_value" ;;
+      ENABLED=0|ENABLED=1) ENABLED="$_cfg_value" ;;
+      ENABLED=*) ENABLED=0 ;;
+      RESTART=0|RESTART=1) RESTART="$_cfg_value"; RESTART_PERSIST="$_cfg_value" ;;
+      RESTART=*) RESTART=0; RESTART_PERSIST=0 ;;
+      HAL_PATCH=0|HAL_PATCH=1) HAL_PATCH="$_cfg_value" ;;
+      HAL_PATCH=*) HAL_PATCH=0 ;;
+      HIFI_RATE=auto|HIFI_RATE=44100|HIFI_RATE=48000|HIFI_RATE=96000|HIFI_RATE=176400|HIFI_RATE=192000|HIFI_RATE=352800|HIFI_RATE=384000) HIFI_RATE="$_cfg_value" ;;
+      SPK_RATE=auto|SPK_RATE=44100|SPK_RATE=48000|SPK_RATE=96000|SPK_RATE=192000|SPK_RATE=384000) SPK_RATE="$_cfg_value" ;;
+      SPK_BITS=16|SPK_BITS=24|SPK_BITS=32) SPK_BITS="$_cfg_value" ;;
+      SPK_DSP_BITS=16|SPK_DSP_BITS=24|SPK_DSP_BITS=32) SPK_DSP_BITS="$_cfg_value" ;;
+      PA_GAIN=|PA_GAIN=reset|PA_GAIN=[0-6]) PA_GAIN="$_cfg_value" ;;
+      PA_GAIN=*) PA_GAIN="" ;;
+      PA_BOOST=|PA_BOOST=reset|PA_BOOST=1|PA_BOOST=2) PA_BOOST="$_cfg_value" ;;
+      PA_BOOST=*) PA_BOOST="" ;;
+      SPK_LOUD=0|SPK_LOUD=1|SPK_LOUD=2) SPK_LOUD="$_cfg_value" ;;
+      SPK_LOUD=*) SPK_LOUD=0 ;;
+      VOL_UNLOCK=0|VOL_UNLOCK=1) VOL_UNLOCK="$_cfg_value" ;;
+      VOL_UNLOCK=*) VOL_UNLOCK=0 ;;
+      *) : ;; # Ignore unknown keys, comments and unrecognised lines.
+    esac
+  done < "$_cfg_file"
+  return 0
+}
+
 load_conf() {
-  [ -r "$CONF" ] && . "$CONF"
+  if [ -e "$CONF" ] || [ -L "$CONF" ]; then
+    read_config_file "$CONF" || { printf 'Cannot read safe HiFi config\n' >&2; exit 1; }
+  fi
   case "$MIXER_RATE" in 44100|48000|192000|384000) ;; *) MIXER_RATE=48000 ;; esac
   ok=0
   for r in $ALL_RATES; do [ "$r" = "$MAX_RATE" ] && ok=1; done
@@ -619,7 +668,8 @@ load_conf() {
 
 save_conf() {
   ensure_dirs
-  cat > "$CONF" <<EOF
+  _config_tmp="$(umask 077; mktemp "$STATE/.config.XXXXXX")" || return 1
+  if ! cat > "$_config_tmp" <<EOF
 # HiFi SRC Bypass : settings
 # MIXER_RATE : global mixer rate. 48000 = factory (safe), 44100 = align a 44.1k
 #              library, 192000 / 384000 = high-rate mixer (upsamples 44.1k/48k
@@ -693,7 +743,17 @@ RESTART=${RESTART_PERSIST:-$RESTART}
 #              0 = policy XML only.
 HAL_PATCH=$HAL_PATCH
 EOF
-  chmod 0644 "$CONF" 2>/dev/null
+  then
+    rm -f "$_config_tmp"
+    return 1
+  fi
+  if ! chmod 0600 "$_config_tmp" || [ -L "$CONF" ] ||
+     { [ -e "$CONF" ] && [ ! -f "$CONF" ]; } ||
+     ! mv -f "$_config_tmp" "$CONF"; then
+    rm -f "$_config_tmp"
+    return 1
+  fi
+  return 0
 }
 
 # ====================================================== policy file discovery
@@ -1871,22 +1931,28 @@ EOF
 }
 
 # ==================================================================== report
-# A world-readable snapshot for remote diagnosis.
+# A root-private snapshot for remote diagnosis.
 #
 # Everything useful lives where only root can read it: /data/adb is 0700 and on
 # a hardened ROM the vendor libraries cannot even be `stat`ed by the adb shell
 # (`ls -l` prints -?????????).  So the module has to *produce* the report itself
-# -- and it already runs as root at boot.  It lands in /data/local/tmp, which
-# plain `adb pull` can fetch with no root at all.
-REPORT_OUT=/data/local/tmp/hifi_src_bypass_report.txt
+# -- and it already runs as root at boot. The security RC keeps the report
+# in private state and requires an explicit root read for export.
+REPORT_DIR="$STATE/diagnostics"
+REPORT_OUT="$REPORT_DIR/report.txt"
 
 do_report() {
-  out="${1:-$REPORT_OUT}"
-  case "$out" in
-    /*) ;;
-    *)  out="$REPORT_OUT" ;;
+  case "${1:-}" in
+    "") _report_out="$REPORT_OUT" ;;
+    boot) _report_out="$REPORT_DIR/report-boot.txt" ;;
+    *) printf 'Report destination is private; use report or report boot\n' >&2; return 1 ;;
   esac
-  {
+  [ ! -L "$REPORT_DIR" ] && mkdir -p "$REPORT_DIR" &&
+    chmod 0700 "$REPORT_DIR" && [ ! -L "$_report_out" ] &&
+    { [ ! -e "$_report_out" ] || [ -f "$_report_out" ]; } ||
+    { printf 'Unsafe diagnostic destination\n' >&2; return 1; }
+  _report_tmp="$(umask 077; mktemp "$REPORT_DIR/.report.XXXXXX")" || return 1
+  if ! {
     printf '=== HiFi SRC Bypass -- device report ===\n'
     printf 'generated    : %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
     printf 'trigger      : %s\n' "${HIFI_REPORT_WHY:-manual}"
@@ -1944,10 +2010,17 @@ do_report() {
     printf '\n-- log tail --\n'
     tail -n 90 "$LOG" 2>/dev/null | sed 's/^/  /'
     printf '\n=== end of report ===\n'
-  } > "$out" 2>&1
-  chmod 0644 "$out" 2>/dev/null
-  chown 0:0 "$out" 2>/dev/null
-  printf '%s\n' "$out"
+  } > "$_report_tmp" 2>&1; then
+    rm -f "$_report_tmp"
+    return 1
+  fi
+  if ! chmod 0600 "$_report_tmp" || [ -L "$_report_out" ] ||
+     { [ -e "$_report_out" ] && [ ! -f "$_report_out" ]; } ||
+     ! mv -f "$_report_tmp" "$_report_out"; then
+    rm -f "$_report_tmp"
+    return 1
+  fi
+  printf '%s\n' "$_report_out"
 }
 
 do_ports() {
@@ -2053,7 +2126,7 @@ do_apply() {
     log "enabling the patch (ENABLED=1)"
   fi
   apply_mount || { save_conf; return 1; }
-  save_conf
+  save_conf || return 1
   # ---- P0-2 follow-up: an explicit apply hands back a full retry budget ------
   # `apply` is the user (or action.sh) saying "turn it on": it already clears a
   # previous restore just above.  The circuit-breaker counter counts *boots whose
@@ -2115,7 +2188,8 @@ do_restore() {
   log "=== one-tap restore: going back to the factory audio policy ==="
   undo_mount || true
   ENABLED=0
-  save_conf
+  _restore_save_failed=0
+  save_conf || { _restore_save_failed=1; log "! Could not persist disabled state; disable the module in the manager before reboot"; }
   # the factory file was never written to; but if something else overwrote it,
   # put the archive back
   if [ -r "$TGT" ]; then
@@ -2159,7 +2233,7 @@ do_restore() {
   # audioserver, so it must go through the same suppression gate as do_apply.
   maybe_restart_audio restore
   do_report >/dev/null 2>&1
-  return 0
+  return "$_restore_save_failed"
 }
 
 do_set() {
@@ -2256,7 +2330,7 @@ do_set() {
     printf '%s = %s (transient: config.conf left untouched)\n' "$key" "$val"
     return 0
   fi
-  save_conf
+  save_conf || return 1
   printf '%s = %s\n' "$key" "$val"
   case "$key" in
     max|max_rate|bitdepth|bits|bit_depth|spkbits|spk_bits|hal|hal_patch)
@@ -2333,7 +2407,7 @@ do_preset() {
       echo "  384mix         : MAX_RATE=384000 MIXER_RATE=384000 BIT_DEPTH=32"
       return 1 ;;
   esac
-  save_conf
+  save_conf || return 1
   echo "$msg"
   echo "applying..."
   do_apply
@@ -2815,7 +2889,7 @@ do_speaker() {
       # （loud 至少要做 IIR 高通）；SPK_LOUD=2 时才允许压低数字音量。
       SPK_RATE=auto; SPK_BITS=24; ENABLED=1
       [ "${SPK_LOUD:-0}" = 0 ] && SPK_LOUD=1
-      save_conf
+      save_conf || return 1
       echo "扬声器响度最大化 loud 档：SPK_RATE=auto SPK_BITS=24 SPK_LOUD=$SPK_LOUD"
       echo "  原理：砍掉扬声器发不出的超低频，释放振膜行程，让 TFA 的 DSP 限幅器"
       echo "        不再被无效低频触发，中高频因此能推得更响（不增加硬件功率）。"
@@ -2840,19 +2914,19 @@ do_speaker() {
       ;;
     flat)
       SPK_RATE=44100; SPK_BITS=24; ENABLED=1
-      save_conf
+      save_conf || return 1
       echo "扬声器最佳实践 flat 档：SPK_RATE=44100 SPK_BITS=24（MIXER_RATE 保持 $MIXER_RATE 不动）"
       echo "  如果你的曲库以 48k 为主，请改用: hifi set spk 48000 && hifi apply"
       ;;
     hires)
       SPK_RATE=192000; SPK_BITS=32; ENABLED=1
-      save_conf
+      save_conf || return 1
       echo "扬声器实验 hires 档：SPK_RATE=192000 SPK_BITS=32（MIXER_RATE 保持 $MIXER_RATE 不动）"
       echo "  高端设备 / HiRes 扬声器实验用；如果扬声器无声请立即: hifi speaker auto"
       ;;
     auto)
       SPK_RATE=auto; SPK_BITS=16; ENABLED=1; SPK_LOUD=0
-      save_conf
+      save_conf || return 1
       echo "扬声器还原 auto 档：SPK_RATE=auto SPK_BITS=16 SPK_LOUD=0（回到原厂行为）"
       # 100% 还原三件套：IIR 使能 Off、系数清零、数字音量回 84。
       # 顺序固定（先关使能再清系数），控件不存在就跳过 —— 全部走 pa_set /
@@ -2956,25 +3030,10 @@ do_speaker() {
 # (calibration), 3178 (algo), profile switching and /dev/tfa_reg writes are
 # never emitted, not even by accident.
 #
-# MIXER USERLAND RESOLUTION (three stages, first match wins):
-#   1. a real `tinymix` on PATH -- the v2.0.2 behaviour, byte-for-byte;
-#   2. the module's own static fallback, $MODDIR/bin/tinymix_min (source:
-#      payload/tinyalsa_min.c, pure kernel UAPI, musl-static ~33 KB).  Several
-#      ROMs -- MediaTek devices in particular -- ship no tinymix at all, which
-#      used to blind the whole PA layer; the fallback speaks the SAME legacy
-#      3-tab-field dialect ("num\tname\tvalue [enum tail]", ">" marks the
-#      current enum value), so every $TMIX call site below works unchanged;
-#   3. neither exists (bin stripped, foreign arch): stay "tinymix" -- every
-#      call fails quietly and the PA layer degrades to `unknown` exactly as
-#      before.  Desktop test hosts run the REAL tinymix_min binary: /dev/snd
-#      exists there, so tests must keep the module's bin/ clean of it.
+# Security RC: ROM tinymix only. The upstream prebuilt ARM64 fallback is
+# not distributed or executed pending a verified rebuild. Missing tinymix
+# degrades the PA backend to unknown; USB policy/HAL remain available.
 TMIX="tinymix"
-if ! command -v tinymix >/dev/null 2>&1; then
-  for _tm in "$MODDIR/bin/tinymix_min" "$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)/tinymix_min"; do
-    if [ -x "$_tm" ]; then TMIX="$_tm"; break; fi
-  done
-  unset _tm
-fi
 TM_PROFILE=3174
 TM_EAR_GAIN=22
 TM_SPK_GAIN=23
@@ -3254,10 +3313,20 @@ pa_probe_wsa() {
   [ -s "$PA_TMP" ] || return 1
   WSA_N=0
   while IFS='|' read -r _pfx _rx0 _rx1 _vi1 _vi2; do
-    [ -n "$_pfx" ] || continue
+    case "$_pfx" in ''|*[!A-Za-z0-9_.\ -]*) continue ;; esac
+    case "$_rx0" in ''|*[!0-9]*) continue ;; esac
+    _valid=1
+    for _ctl in "$_rx1" "$_vi1" "$_vi2"; do
+      case "$_ctl" in -) ;; ''|*[!0-9]*) _valid=0 ;; esac
+    done
+    [ "$_valid" = 1 ] || continue
     WSA_N=$((WSA_N + 1))
-    eval "WSA_I${WSA_N}_PFX=\"$_pfx\" WSA_I${WSA_N}_RX0=\"$_rx0\" \
-          WSA_I${WSA_N}_RX1=\"$_rx1\" WSA_I${WSA_N}_VI1=\"$_vi1\" WSA_I${WSA_N}_VI2=\"$_vi2\""
+    # Only the locally generated numeric index forms a variable name.
+    # read assigns the mixer data without evaluating it as shell syntax.
+    IFS='|' read -r "WSA_I${WSA_N}_PFX" "WSA_I${WSA_N}_RX0" \
+      "WSA_I${WSA_N}_RX1" "WSA_I${WSA_N}_VI1" "WSA_I${WSA_N}_VI2" <<EOF
+$_pfx|$_rx0|$_rx1|$_vi1|$_vi2
+EOF
   done < "$PA_TMP"
   rm -f "$PA_TMP"
   [ "$WSA_N" -ge 1 ] || return 1
@@ -3789,7 +3858,7 @@ pa_do_gain() {
     # persist the tier so `hifi json` / WebUI reflect the new state (the
     # WebUI is the primary entry point and re-reads the conf on refresh)
     PA_GAIN="$n"
-    save_conf
+    save_conf || return 1
     return 0
   fi
   printf '!! 写入失败：本机 smart PA 控件写入被拒，功能不可用\n' >&2
@@ -3871,7 +3940,7 @@ do_pa() {
         printf 'speaker boost max state = MAX_STATE_%s (L/R)\n' "$m"
         # persist like gain: json / WebUI must reflect the new tier
         PA_BOOST="$m"
-        save_conf
+        save_conf || return 1
       else
         printf '!! 写入失败：本机可能无 TFA smart PA 或控件号不同，功能不可用\n' >&2
         return 1
@@ -4032,8 +4101,12 @@ do_uninstall() {
   [ -e "$STATE" ] && log "! $STATE survived the wipe"
 
   # 3. stray files we may have produced outside the state dir
-  rm -rf /data/local/tmp/hifi_src_bypass* 2>/dev/null
-  rm -f  /data/local/tmp/.hifi_probe_* 2>/dev/null
+  # Clean only prior module-generated names; no recursive wildcard deletion.
+  rm -f /data/local/tmp/hifi_src_bypass_report.txt \
+        /data/local/tmp/hifi_src_bypass_report_boot.txt \
+        /data/local/tmp/.hifi_probe_dump.txt /data/local/tmp/.hifi_probe_dump2.txt \
+        /data/local/tmp/.hifi_probe_usb.txt /data/local/tmp/.hifi_probe_usb_active.txt \
+        /data/local/tmp/.hifi_probe_dump_audio.txt /data/local/tmp/.hifi_probe_audio_buckets.txt 2>/dev/null
   rm -rf /data/adb/modules_update/$MOD_ID 2>/dev/null
 
   log "/vendor /odm /system were never written to -- the factory policy is intact"
@@ -4048,13 +4121,13 @@ do_uninstall() {
 migrate_old() {
   changed=0
   if [ ! -e "$CONF" ] && [ -r "$OLD_STATE/config.conf" ]; then
-    . "$OLD_STATE/config.conf" 2>/dev/null || true
+    [ ! -L "$OLD_STATE" ] && read_config_file "$OLD_STATE/config.conf" || return 1
     MIXER_RATE="${MIXER_RATE:-48000}"
     MAX_RATE="${MAX_RATE:-384000}"
     BIT_DEPTH="${BIT_DEPTH:-32}"
     ENABLED="${ENABLED:-1}"
     RESTART="${RESTART:-1}"
-    save_conf
+    save_conf || return 1
     log "migrated the settings of the previous module from $OLD_STATE/config.conf"
     changed=1
   fi
@@ -4168,9 +4241,9 @@ HiFi SRC Bypass  (universal)   v${_uv}
   hifi reset               alias of restore
   hifi uninstall           manual full cleanup (normally run by the manager)
   hifi log                 show the run log
-  hifi report [file]       write a world-readable diagnostic snapshot to
-                           /data/local/tmp/hifi_src_bypass_report.txt
-                           (also produced at every boot by service.sh)
+  hifi report [boot]       write a private diagnostic snapshot to
+                           /data/adb/hifi_src_bypass/diagnostics/report.txt
+                           or report-boot.txt (use root to export)
 
   There are TWO ceilings and this module lifts both.  The XML policy is what
   the *framework* will hand out; the USB HAL library (libalsautils{,v2}.so)
@@ -4198,6 +4271,9 @@ case "${1:-status}" in
   speaker)    ensure_dirs; load_conf; do_speaker "${2:-}" ;;
   pa)         ensure_dirs; load_conf; do_pa "${2:-}" "${3:-}" ;;
   bootmode)   ensure_dirs; do_bootmode ;;
+  # Read-only canonical config, shared with late-start self-healing.
+  boot-config) ensure_dirs; [ -f "$CONF" ] || exit 1; load_conf
+               printf '%s:%s\n' "$ENABLED" "$SPK_DSP_BITS" ;;
   apply)      ensure_dirs; load_conf; do_apply "${2:-}" ;;
   restore)    ensure_dirs; load_conf; do_restore "${2:-}" ;;
   reset)      ensure_dirs; load_conf; do_restore "${2:-}" ;;
@@ -4208,8 +4284,9 @@ case "${1:-status}" in
               printf '%s\n' "$(count_applied_verified)" ;;
   missing)    enter_global_ns missing; ensure_dirs; load_conf
               printf '%s\n' "$(count_missing)" ;;
-  # a world-readable snapshot for remote diagnosis -- see do_report above
-  report)     ensure_dirs; load_conf
+  # Private snapshot for diagnosis; see do_report above.
+  report)     case "${2:-}" in ""|boot) ;; *) printf 'Use report or report boot\n' >&2; exit 1 ;; esac
+              ensure_dirs; load_conf
               [ -r "$TGT" ] || prepare >/dev/null 2>&1
               do_report "${2:-}" ;;
   hal)        ensure_dirs; load_conf

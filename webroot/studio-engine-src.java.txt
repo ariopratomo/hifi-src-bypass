@@ -1,0 +1,145 @@
+package hifi.eq;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.util.*;
+
+/** Studio add-ons. Local root-private state, no audio driver injection. */
+final class Studio {
+    static final class Settings {
+        final boolean analysis,auto;
+        Settings(boolean a,boolean b){analysis=a;auto=b;}
+        static Settings load(File dir){
+            try{
+                String s=Main.read(new File(dir,"studio"));
+                if(!s.matches("[01]\\|[01]"))return new Settings(false,false);
+                return new Settings(s.charAt(0)=='1',s.charAt(2)=='1');
+            }catch(Exception e){return new Settings(false,false);}
+        }
+    }
+    static String generation(File dir){
+        try{String g=Main.read(new File(dir,"generation"));return g.matches("[0-9]{1,10}")?g:"0";}catch(Exception e){return "0";}
+    }
+    static class Choice {
+        final Main.Config config;final String label;
+        Choice(Main.Config c,String l){config=c;label=l;}
+    }
+    static class Rules {
+        final Map<String,Main.Config> map=new TreeMap<String,Main.Config>();String revision="";
+        static Rules load(File dir){
+            Rules r=new Rules();
+            try{
+                File f=new File(dir,"rules");if(!f.isFile()||f.length()>40000)return r;
+                BufferedReader in=new BufferedReader(new FileReader(f));
+                try{String line;int count=0;StringBuilder rev=new StringBuilder();while((line=in.readLine())!=null){
+                    if(++count>32)throw new IOException("Too many rules");
+                    String[] parts=line.split("\\|",3);
+                    if(parts.length!=3||!validKey(parts[0],parts[1]))throw new IOException("Invalid rule");
+                    Main.Config c=new Main.Config(parts[2]);if(!c.enabled)throw new IOException("Disabled profile");
+                    r.map.put(parts[0]+":"+parts[1],c);rev.append(line).append('\n');
+                }r.revision=rev.toString();}finally{in.close();}
+            }catch(Exception e){r.map.clear();r.revision="invalid";}
+            return r;
+        }
+        Choice choose(Main.Config base,int uid,String dac){
+            String app="app:"+uid,device="dac:"+dac;
+            if(map.containsKey(app))return new Choice(map.get(app),app);
+            if(!dac.isEmpty()&&map.containsKey(device))return new Choice(map.get(device),device);
+            return new Choice(base,"base");
+        }
+        static boolean validKey(String kind,String key){
+            return kind.equals("app")?key.matches("[1-9][0-9]{4,8}"):kind.equals("dac")&&key.matches("[0-9a-f]{4}:[0-9a-f]{4}");
+        }
+    }
+    static String singleDac(File root){
+        File[] cards=root.listFiles();if(cards==null)return "";
+        String id="";int count=0;
+        for(File card:cards){if(!card.getName().matches("card[0-9]+"))continue;
+            try{String x=Main.read(new File(card,"usbid")).trim().toLowerCase(Locale.US);
+                if(x.matches("[0-9a-f]{4}:[0-9a-f]{4}")){id=x;count++;}
+            }catch(Exception ignored){}
+        }
+        return count==1?id:"";
+    }
+    static void publish(File dir,String name,String content)throws IOException{
+        File tmp=File.createTempFile("."+name+"-",".tmp",dir);
+        try{Writer out=new OutputStreamWriter(new FileOutputStream(tmp),"UTF-8");
+            try{out.write(content);}finally{out.close();}
+            if(!tmp.renameTo(new File(dir,name)))throw new IOException("Cannot publish "+name);
+        }finally{tmp.delete();}
+    }
+    static String clean(String s){s=s.replaceAll("[^A-Za-z0-9 ._:/()=-]"," ");return s.length()>160?s.substring(0,160):s;}
+    static void routes(File dir,Map<Integer,Main.Session> targets,Map<Integer,String> selected,Map<Integer,String> verified,String dac,String generation)throws IOException{
+        StringBuilder b=new StringBuilder().append(System.currentTimeMillis()/1000).append("|").append(dac.isEmpty()?"unknown":dac).append('|').append(generation).append('\n');
+        for(Map.Entry<Integer,Main.Session> e:targets.entrySet()){
+            int sid=e.getKey();Main.Session s=e.getValue();
+            b.append(sid).append('|').append(s.uid).append('|').append(s.rate).append('|').append(selected.get(sid)).append('|').append(verified.containsKey(sid)?"verified|"+verified.get(sid):"not-attached|0|0|0").append('\n');
+        }
+        publish(dir,"routes",b.toString());
+    }
+    static final class Analyzer {
+        private final File dir;private Object fx;private int session=-1,size,rate;private boolean measure;private long retry;
+        static final int BANDS=32,WAVE=64;
+        Analyzer(File d){dir=d;}
+        void release(){if(fx!=null){try{Main.invoke(fx,"release",Main.NONE);}catch(Exception ignored){}fx=null;}session=-1;}
+        void close(){release();try{publish(dir,"analysis","0|0|off|Analyzer stopped\n");}catch(IOException ignored){}}
+        void clear(String code,String message,String generation)throws IOException{
+            release();retry=0;publish(dir,"analysis",System.currentTimeMillis()/1000+"|"+generation+"|"+code+"|"+clean(message)+"\n");
+        }
+        void attach(int sid)throws Exception{
+            Class<?> v=Class.forName("android.media.audiofx.Visualizer");
+            Object inst=v.getConstructor(int.class).newInstance(sid);
+            fx=inst;session=sid;
+            int[] bounds=(int[])v.getMethod("getCaptureSizeRange").invoke(null);
+            size=Math.min(1024,bounds[1]);if(size<bounds[0]||size<128)throw new IOException("Unsupported capture size");
+            if((Boolean)Main.invoke(inst,"getEnabled",Main.NONE))throw new IOException("Visualizer already enabled");
+            check(Main.invoke(inst,"setCaptureSize",new Class<?>[]{int.class},size));
+            check(Main.invoke(inst,"setScalingMode",new Class<?>[]{int.class},v.getField("SCALING_MODE_AS_PLAYED").getInt(null)));
+            measure=false;
+            try{check(Main.invoke(inst,"setMeasurementMode",new Class<?>[]{int.class},v.getField("MEASUREMENT_MODE_PEAK_RMS").getInt(null)));measure=true;}catch(Exception ignored){}
+            check(Main.invoke(inst,"setEnabled",new Class<?>[]{boolean.class},true));
+            rate=((Number)Main.invoke(inst,"getSamplingRate",Main.NONE)).intValue()/1000;
+            if(rate<8000||rate>384000)throw new IOException("Capture sampling rate unavailable");
+        }
+        static void check(Object n)throws IOException{if(((Number)n).intValue()!=0)throw new IOException("Visualizer returned "+n);}
+        void sample(int sid,int uid,String generation)throws IOException{
+            long now=System.currentTimeMillis(),nowSec=now/1000;
+            if(session!=sid){release();retry=0;}
+            if(now<retry)return;
+            try{
+                if(fx==null)attach(sid);
+                rate=((Number)Main.invoke(fx,"getSamplingRate",Main.NONE)).intValue()/1000;
+                if(rate<8000||rate>384000)throw new IOException("Capture sampling rate unavailable");
+                byte[] fft=new byte[size],wave=new byte[size];
+                check(Main.invoke(fx,"getFft",new Class<?>[]{byte[].class},(Object)fft));
+                check(Main.invoke(fx,"getWaveForm",new Class<?>[]{byte[].class},(Object)wave));
+                String peak="na",rms="na";
+                if(measure)try{
+                    Class<?> c=Class.forName("android.media.audiofx.Visualizer$MeasurementPeakRms");Object m=c.getConstructor().newInstance();
+                    check(Main.invoke(fx,"getMeasurementPeakRms",new Class<?>[]{c},m));
+                    int pk=c.getField("mPeak").getInt(m),rm=c.getField("mRms").getInt(m);
+                    if(pk>=-9600&&pk<=0&&rm>=-9600&&rm<=pk){peak=Float.toString(pk/100f);rms=Float.toString(rm/100f);}
+                }catch(Exception ignored){}
+                publish(dir,"analysis",nowSec+"|"+generation+"|capture|"+sid+"|"+uid+"|"+rate+"|"+size+"|"+peak+"|"+rms+"|"+spectrum(fft,rate)+"|"+waveform(wave)+"|"+now+"\n");
+            }catch(Exception e){release();session=sid;retry=now+10000;publish(dir,"analysis",nowSec+"|"+generation+"|unsupported|"+clean(Main.why(e))+"\n");}
+        }
+        // Packed real FFT: byte 0 DC, byte 1 Nyquist, pairs at 2k and 2k+1.
+        // Use actual resolved bins only, mark empty frequency bands -1.
+        static String spectrum(byte[] a,int hz){
+            StringBuilder b=new StringBuilder();
+            for(int i=0;i<BANDS;i++){
+                double low=20*Math.pow(1000.0,i/(double)BANDS),hi=20*Math.pow(1000.0,(i+1)/(double)BANDS);
+                int len=a.length;int first=Math.max(1,(int)Math.ceil(low*len/hz)),end=Math.min(len/2-1,(int)Math.ceil(hi*len/hz)-1);
+                int value=-1;
+                for(int k=first;k<=end;k++){
+                    int x=a[2*k],y=a[2*k+1];value=Math.max(value,Math.min(100,(int)Math.round(100*Math.hypot(x,y)/181.02)));
+                }
+                if(i>0)b.append(',');b.append(value);
+            }return b.toString();
+        }
+        static String waveform(byte[] w){
+            StringBuilder b=new StringBuilder();
+            for(int i=0;i<WAVE;i++){if(i>0)b.append(',');b.append((w[i*w.length/WAVE]&255)-128);}return b.toString();
+        }
+    }
+}
