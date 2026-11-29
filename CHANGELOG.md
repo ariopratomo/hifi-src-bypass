@@ -3,6 +3,12 @@
 Perubahan fork komunitas; untuk riwayat core, baca
 [README upstream asli](README.upstream.zh-CN.md).
 
+## HiFi Audio Studio 2.0 RC · revisi branding (Security R1)
+
+- Nama tampilan Magisk/WebUI: HiFi Audio Studio; deskripsi modul Indonesia.
+- README dan panduan konsisten dengan nama baru. Slug repo, ID, version,
+  versionCode, author upstream, engine dan perilaku runtime tetap sama.
+
 ## Audio Studio 2.0 RC · Security R1
 
 - Config core/migrasi dibaca sebagai data whitelist, bukan shell executable;

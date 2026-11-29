@@ -38,6 +38,7 @@
    [panduan EQ](EQUALIZER.md). Aktifkan analyzer, MBC, trim, atau Smart Profile
    satu per satu setelah baseline berhasil.
 
+Nama tampilan terbaru adalah HiFi Audio Studio, dengan deskripsi Indonesia.
 ID dan versionCode sama dengan upstream. Tidak perlu memasang upstream lalu
 RC sebagai dua modul. Studio tidak menambah boot hook. Security R1
 memperkeras pembacaan config dan report pada boot hook yang sudah ada;

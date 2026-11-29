@@ -17,8 +17,9 @@ DSP Lab C (offline) ── tidak terhubung ke AudioFlinger/HAL
 Base pinned: upstream tag `v2.0.2`, commit
 `8bee5f32d4fbecbcc450209b9e5b08d804dcb221`. Security R1 mengubah
 batas input dan file state pada installer, boot scripts, controller, Doctor
-dan cleanup; payload patch XML/HAL/volume, module.prop dan gambar
-upstream dipertahankan. Fallback native `bin/tinymix_min` dikeluarkan;
+dan cleanup; payload patch XML/HAL/volume, identitas teknis module.prop
+dan gambar upstream dipertahankan. Nama tampilan dan deskripsi module.prop
+dilokalkan pada revisi branding. Fallback native `bin/tinymix_min` dikeluarkan;
 source C historis tetap tersedia. Smart PA memakai tinymix ROM bila ada.
 Studio bukan replacement HAL. Root bridge dibutuhkan, sehingga jangan
 menganggap WebUI atau modul root sebagai aplikasi biasa tanpa hak istimewa.

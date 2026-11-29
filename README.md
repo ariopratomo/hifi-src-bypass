@@ -1,4 +1,4 @@
-# HiFi SRC Bypass — Audio Studio
+# HiFi Audio Studio
 
 **Core upstream 2.0.2 · Audio Studio 2.0 RC · Security R1 · WebUI Indonesia**
 
@@ -60,6 +60,8 @@ seluruh jalur bit-perfect.
 
 ## Identitas dan kompatibilitas modul
 
+Nama tampilan modul dan WebUI kini **HiFi Audio Studio**, dengan deskripsi
+Magisk berbahasa Indonesia. Nama repo tetap `hifi-src-bypass`.
 Modul ini mempertahankan `id=hifi_src_bypass`, `version=2.0.2`,
 `versionCode=202`, dan metadata author upstream. Karena ID sama, ZIP ini
 adalah upgrade/pengganti modul yang sama, bukan modul kedua yang dipasang
@@ -68,7 +70,7 @@ Versi Audio Studio terpisah dari versi core.
 
 Security R1 memperkeras controller core, installer, boot scripts, Doctor
 dan cleanup. Algoritma patch XML/HAL/volume, payload patch, action dan
-metadata modul tidak diganti. Config tidak lagi dieksekusi sebagai shell;
+identitas teknis modul tidak diganti. Config tidak lagi dieksekusi sebagai shell;
 report/Doctor memakai state privat root dan fallback binary Smart PA bawaan
 dikeluarkan. Tidak ada patch driver DSP baru, konfigurasi efek global, boot
 hook tambahan, atau perubahan SELinux. Lihat [audit](docs/SECURITY.md).

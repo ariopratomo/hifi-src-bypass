@@ -87,7 +87,7 @@ yang mempertahankan file mode; jangan memasukkan cache, .git, log pribadi,
 IDE config, artifact build, token atau ZIP lain. Contoh bash:
 
 ```sh
-OUT="$(pwd)/../HiFi-SRC-Bypass-v2.0.2-AudioStudio-2.0-RC-ID-security-r1.zip"
+OUT="$(pwd)/../HiFi-Audio-Studio-v2.0.2-RC-ID-security-r1-branding.zip"
 test ! -e "$OUT" || { echo 'Gunakan nama ZIP baru'; exit 1; }
 zip -r -q "$OUT" module.prop action.sh customize.sh post-fs-data.sh \
   service.sh uninstall.sh META-INF bin payload webroot out dsp-lab docs security-tests \

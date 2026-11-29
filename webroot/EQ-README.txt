@@ -1,4 +1,4 @@
-HiFi SRC Bypass core 2.0.2 — Audio Studio 2.0 RC ID
+HiFi Audio Studio 2.0 RC ID — core HiFi SRC Bypass 2.0.2
 ==================================================
 Panduan singkat; baca README.md dan docs/ di root ZIP untuk panduan lengkap.
 Berbasis core HiFi 2.0.2 dengan Security R1; ID, versionCode dan author
